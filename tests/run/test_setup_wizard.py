@@ -134,6 +134,20 @@ def test_leaving_effort_unset_removes_a_previously_configured_one(tmp_path):
     assert "MSWEA_REASONING_EFFORT" not in config_file.read_text()
 
 
+def test_glm_skips_the_effort_question_and_clears_a_previous_effort(tmp_path):
+    """Z.ai ignores effort levels, so a leftover effort would only make litellm warn on every step."""
+    config_file = tmp_path / ".env"
+    config_file.write_text("MSWEA_REASONING_EFFORT='max'\n")
+
+    # GLM (8) -> blank base URL (skips loading the model list) -> key -> first model. No effort answer.
+    settings, process_env = _run_wizard(config_file, ["8", "", "sk-glm", "1"], {"MSWEA_REASONING_EFFORT": "max"})
+
+    assert settings["MSWEA_MODEL_NAME"] == "anthropic/glm-5.3"
+    assert "MSWEA_REASONING_EFFORT" not in settings
+    assert "MSWEA_REASONING_EFFORT" not in process_env
+    assert "MSWEA_REASONING_EFFORT" not in config_file.read_text()
+
+
 def test_custom_model_name_via_other_entry(tmp_path):
     """Anthropic offers 2 models, so entry 3 is 'Other' and the next answer is free text."""
     config_file = tmp_path / ".env"

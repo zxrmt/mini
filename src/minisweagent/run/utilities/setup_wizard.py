@@ -49,6 +49,8 @@ class Provider:
     """Variables that carry the base URL. No keys means the provider's own endpoint is used."""
     models_path: str = ""
     """OpenAI-compatible models endpoint (a full URL, or a path below the base URL) that replaces the suggestions."""
+    efforts: bool = True
+    """Whether the provider accepts reasoning effort levels; if not, the question is skipped and the effort unset."""
 
 
 PROVIDERS = [
@@ -89,6 +91,7 @@ PROVIDERS = [
         "https://api.z.ai/api/anthropic",
         ANTHROPIC_BASE_KEYS,
         "https://api.z.ai/api/paas/v4/models",
+        efforts=False,  # GLM thinking is only on/off, and on by default
     ),
     Provider(
         "MiniMax",
@@ -263,7 +266,11 @@ def run_setup_wizard() -> dict[str, str]:
     model_name = _fuzzy_choose(
         "Model", _model_options(provider, base_url, api_key), os.getenv("MSWEA_MODEL_NAME", ""), MODEL_PROMPT
     )
-    effort = _choose("Reasoning effort", EFFORTS, os.getenv("MSWEA_REASONING_EFFORT") or DEFAULT_REASONING_EFFORT)
+    effort = (
+        _choose("Reasoning effort", EFFORTS, os.getenv("MSWEA_REASONING_EFFORT") or DEFAULT_REASONING_EFFORT)
+        if provider.efforts
+        else EFFORTS[0]
+    )
     if model_name:
         settings["MSWEA_MODEL_NAME"] = model_name
     if effort in EFFORTS[1:]:

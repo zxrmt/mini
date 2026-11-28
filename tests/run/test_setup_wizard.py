@@ -7,8 +7,10 @@ from unittest.mock import patch
 import pytest
 
 from minisweagent.run.utilities.setup_wizard import (
+    Provider,
     _detect_provider,
     _fetch_models,
+    _model_options,
     run_model_picker,
     run_setup_wizard,
 )
@@ -209,6 +211,18 @@ def test_fetch_models_keeps_chat_models_and_falls_back_on_errors(models_server):
     assert _fetch_models(models_server + "/models", "sk", "openai") == ["openai/chat-a", "openai/chat-b"]
     assert _fetch_models(models_server + "/models", "wrong-key", "openai") == []
     assert _fetch_models(models_server + "/other", "sk", "openai") == []
+
+
+def test_model_options_use_the_provider_prefix_and_a_models_url_outside_the_base_url(models_server):
+    """Z.ai talks Anthropic under one base URL but lists its models on a separate OpenAI-style URL."""
+    zai = Provider("Z", ["anthropic/glm"], models_path=models_server + "/models")
+    assert _model_options(zai, "https://elsewhere.invalid/anthropic", "sk") == ["anthropic/chat-a", "anthropic/chat-b"]
+    assert _model_options(zai, "https://elsewhere.invalid/anthropic", "bad") == ["anthropic/glm"]
+    relative = Provider("R", ["ollama_chat/x"], models_path="/v1/models")
+    assert _model_options(relative, models_server.removesuffix("/v1"), "sk") == [
+        "ollama_chat/chat-a",
+        "ollama_chat/chat-b",
+    ]
 
 
 def test_model_picker_only_changes_the_model(tmp_path):

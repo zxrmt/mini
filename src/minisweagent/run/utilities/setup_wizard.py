@@ -26,7 +26,7 @@ ANTHROPIC_BASE_KEYS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_API_BASE")
 # Cleared whenever the chosen provider doesn't set them: a base URL left over from a previous
 # provider silently redirects the new one to the old endpoint.
 MANAGED_BASE_URL_KEYS = (*OPENAI_BASE_KEYS, *ANTHROPIC_BASE_KEYS, "OLLAMA_API_BASE")
-EFFORTS = ["(leave unset)", "minimal", "low", "medium", "high"]
+EFFORTS = ["(leave unset)", "minimal", "low", "medium", "high", "max"]
 OTHER = "Other (enter manually)"
 MODEL_PROMPT = "Model name (always include the provider, e.g. openai/gpt-5.4): "
 # Written on every run so that a freshly configured `.env` is complete and works out of the box
@@ -48,7 +48,7 @@ class Provider:
     base_url_keys: tuple[str, ...] = ()
     """Variables that carry the base URL. No keys means the provider's own endpoint is used."""
     models_path: str = ""
-    """OpenAI-compatible `{base_url}{models_path}` endpoint whose models replace the suggestions."""
+    """OpenAI-compatible models endpoint (a full URL, or a path below the base URL) that replaces the suggestions."""
 
 
 PROVIDERS = [
@@ -83,7 +83,12 @@ PROVIDERS = [
         "/models",
     ),
     Provider(
-        "GLM (Z.ai)", ["anthropic/glm-5.3"], "ANTHROPIC_API_KEY", "https://api.z.ai/api/anthropic", ANTHROPIC_BASE_KEYS
+        "GLM (Z.ai)",
+        ["anthropic/glm-5.3"],
+        "ANTHROPIC_API_KEY",
+        "https://api.z.ai/api/anthropic",
+        ANTHROPIC_BASE_KEYS,
+        "https://api.z.ai/api/paas/v4/models",
     ),
     Provider(
         "MiniMax",
@@ -183,14 +188,15 @@ def _fetch_models(url: str, api_key: str, prefix: str) -> list[str]:
     except requests.RequestException:
         console.print(f"[dim]Could not load the model list from {url}, showing suggestions instead.[/dim]")
         return []
-    return [f"{prefix}/{m['id']}" for m in response.json()["data"] if m.get("type", "chat") == "chat"]
+    # Some endpoints (e.g. Z.ai) answer a missing key with HTTP 200 and an error body instead of a list.
+    return [f"{prefix}/{m['id']}" for m in response.json().get("data", []) if m.get("type", "chat") == "chat"]
 
 
 def _model_options(provider: Provider, base_url: str, api_key: str) -> list[str]:
     """The provider's live model list (named with the prefix of its suggestions), else the suggestions."""
     if not (provider.models_path and base_url):
         return provider.models
-    url = base_url.rstrip("/") + provider.models_path
+    url = provider.models_path if "://" in provider.models_path else base_url.rstrip("/") + provider.models_path
     return _fetch_models(url, api_key, provider.models[0].split("/")[0]) or provider.models
 
 

@@ -115,10 +115,11 @@ so switching back and forth doesn't cost you a key.
 Running `/setup` mid-session applies the new settings immediately: the conversation is kept and the
 next step is sent to the model you just picked.
 
-To only switch the model, type `/model`. For OpenCode Zen and Ollama (local and cloud), the model
-list is loaded live from the provider's models endpoint. If [`fzf`](https://github.com/junegunn/fzf)
-is installed, the provider and model lists open in a fuzzy finder. Typing a model name that matches
-nothing uses that name as-is, and `Esc` keeps the current choice.
+To only switch the model, type `/model`. For OpenCode Zen, GLM (Z.ai) and Ollama (local and
+cloud), the model list is loaded live from the provider's models endpoint. If
+[`fzf`](https://github.com/junegunn/fzf) is installed, the provider and model lists open in a fuzzy
+finder. Typing a model name that matches nothing uses that name as-is, and `Esc` keeps the current
+choice.
 
 ## Miscellaneous tips
 

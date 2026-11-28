@@ -206,8 +206,9 @@ def models_server():
 
 
 def test_fetch_models_keeps_chat_models_and_falls_back_on_errors(models_server):
-    assert _fetch_models(models_server + "/", "sk") == ["openai/chat-a", "openai/chat-b"]
-    assert _fetch_models(models_server, "wrong-key") == []
+    assert _fetch_models(models_server + "/models", "sk", "openai") == ["openai/chat-a", "openai/chat-b"]
+    assert _fetch_models(models_server + "/models", "wrong-key", "openai") == []
+    assert _fetch_models(models_server + "/other", "sk", "openai") == []
 
 
 def test_model_picker_only_changes_the_model(tmp_path):

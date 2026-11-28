@@ -47,8 +47,8 @@ class Provider:
     """Default endpoint, pre-filled in the base URL question."""
     base_url_keys: tuple[str, ...] = ()
     """Variables that carry the base URL. No keys means the provider's own endpoint is used."""
-    list_models: bool = False
-    """Load the models from the OpenAI-compatible `{base_url}/models` endpoint instead of the suggestions."""
+    models_path: str = ""
+    """OpenAI-compatible `{base_url}{models_path}` endpoint whose models replace the suggestions."""
 
 
 PROVIDERS = [
@@ -80,7 +80,7 @@ PROVIDERS = [
         "OPENAI_API_KEY",
         "https://opencode.ai/zen/go/v1",
         OPENAI_BASE_KEYS,
-        list_models=True,
+        "/models",
     ),
     Provider(
         "GLM (Z.ai)", ["anthropic/glm-5.3"], "ANTHROPIC_API_KEY", "https://api.z.ai/api/anthropic", ANTHROPIC_BASE_KEYS
@@ -99,13 +99,16 @@ PROVIDERS = [
         "https://token-plan-sgp.xiaomimimo.com/v1",
         OPENAI_BASE_KEYS,
     ),
-    Provider("Ollama (local)", ["ollama_chat/qwen3-coder"], "", "http://localhost:11434", ("OLLAMA_API_BASE",)),
+    Provider(
+        "Ollama (local)", ["ollama_chat/qwen3-coder"], "", "http://localhost:11434", ("OLLAMA_API_BASE",), "/v1/models"
+    ),
     Provider(
         "Ollama (cloud)",
         ["ollama_chat/deepseek-v4.1-flash"],
         "OLLAMA_API_KEY",
         "https://ollama.com",
         ("OLLAMA_API_BASE",),
+        "/v1/models",
     ),
     Provider("Custom (OpenAI-compatible)", [], "OPENAI_API_KEY", "", OPENAI_BASE_KEYS),
     Provider("Custom (Anthropic-compatible)", [], "ANTHROPIC_API_KEY", "", ANTHROPIC_BASE_KEYS),
@@ -149,7 +152,10 @@ def _choose(title: str, options: list[str], default: str = "", other_prompt: str
 
 
 def _fuzzy_choose(title: str, options: list[str], default: str = "", other_prompt: str = "") -> str:
-    """fzf picker if it is installed, else the numbered one. A query that matches nothing is taken as typed."""
+    """fzf picker if it is installed, else the numbered one.
+
+    With `other_prompt`, a query that matches nothing is taken as typed. Esc keeps `default`.
+    """
     if not (options and shutil.which("fzf") and sys.stdin.isatty()):
         return _choose(title, options, default, other_prompt)
     result = subprocess.run(
@@ -158,26 +164,34 @@ def _fuzzy_choose(title: str, options: list[str], default: str = "", other_promp
         stdout=subprocess.PIPE,
         text=True,
     )
-    if result.returncode == 130:  # Esc / Ctrl-C keeps the current value
-        return default
     query, *selection = result.stdout.splitlines() or [""]
-    return selection[0] if selection else query.strip()
+    if selection:
+        return selection[0]
+    if other_prompt and result.returncode != 130 and query.strip():
+        return query.strip()
+    if default:
+        return default
+    raise KeyboardInterrupt
 
 
-def _fetch_models(base_url: str, api_key: str) -> list[str]:
-    """Chat model names from an OpenAI-compatible `/models` endpoint, empty if it can't be loaded."""
+def _fetch_models(url: str, api_key: str, prefix: str) -> list[str]:
+    """Chat model names from an OpenAI-compatible models endpoint, empty if it can't be loaded."""
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     try:
-        response = requests.get(f"{base_url.rstrip('/')}/models", headers=headers, timeout=10)
+        response = requests.get(url, headers=headers, timeout=10)
         response.raise_for_status()
-    except requests.RequestException as e:
-        console.print(f"[dim]Could not load the model list ({e}), showing suggestions instead.[/dim]")
+    except requests.RequestException:
+        console.print(f"[dim]Could not load the model list from {url}, showing suggestions instead.[/dim]")
         return []
-    return [f"openai/{m['id']}" for m in response.json()["data"] if m.get("type", "chat") == "chat"]
+    return [f"{prefix}/{m['id']}" for m in response.json()["data"] if m.get("type", "chat") == "chat"]
 
 
 def _model_options(provider: Provider, base_url: str, api_key: str) -> list[str]:
-    return (provider.list_models and base_url and _fetch_models(base_url, api_key)) or provider.models
+    """The provider's live model list (named with the prefix of its suggestions), else the suggestions."""
+    if not (provider.models_path and base_url):
+        return provider.models
+    url = base_url.rstrip("/") + provider.models_path
+    return _fetch_models(url, api_key, provider.models[0].split("/")[0]) or provider.models
 
 
 def _detect_provider() -> str:
@@ -215,7 +229,7 @@ def run_setup_wizard() -> dict[str, str]:
     """Ask for provider/model/reasoning effort/API key and persist them. Returns what was written."""
     console.print(_INTRO)
     # Bind the answer first: inlining `_choose` into the generator would re-ask once per provider.
-    provider_name = _choose("Provider", [p.name for p in PROVIDERS], _detect_provider())
+    provider_name = _fuzzy_choose("Provider", [p.name for p in PROVIDERS], _detect_provider())
     provider = next(p for p in PROVIDERS if p.name == provider_name)
     settings = {
         "MSWEA_CONFIGURED": "true",

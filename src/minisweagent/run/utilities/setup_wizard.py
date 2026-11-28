@@ -3,12 +3,16 @@
 """Guided onboarding: pick a provider, model, reasoning effort and API key, then write everything
 to the global config file, so the `.env` file never has to be edited by hand.
 
-Used by `mini-extra config setup`, by the first-run prompt and by the `/setup` slash command.
+Used by `mini-extra config setup`, by the first-run prompt and by the `/setup` and `/model` slash commands.
 """
 
 import os
+import shutil
+import subprocess
+import sys
 from dataclasses import dataclass, field
 
+import requests
 from dotenv import dotenv_values, set_key, unset_key
 from rich.console import Console
 from rich.panel import Panel
@@ -24,6 +28,7 @@ ANTHROPIC_BASE_KEYS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_API_BASE")
 MANAGED_BASE_URL_KEYS = (*OPENAI_BASE_KEYS, *ANTHROPIC_BASE_KEYS, "OLLAMA_API_BASE")
 EFFORTS = ["(leave unset)", "minimal", "low", "medium", "high"]
 OTHER = "Other (enter manually)"
+MODEL_PROMPT = "Model name (always include the provider, e.g. openai/gpt-5.4): "
 # Written on every run so that a freshly configured `.env` is complete and works out of the box
 # instead of relying on the user hand-editing the file afterwards.
 DEFAULT_REASONING_EFFORT = "high"
@@ -42,6 +47,8 @@ class Provider:
     """Default endpoint, pre-filled in the base URL question."""
     base_url_keys: tuple[str, ...] = ()
     """Variables that carry the base URL. No keys means the provider's own endpoint is used."""
+    list_models: bool = False
+    """Load the models from the OpenAI-compatible `{base_url}/models` endpoint instead of the suggestions."""
 
 
 PROVIDERS = [
@@ -68,7 +75,12 @@ PROVIDERS = [
         OPENAI_BASE_KEYS,
     ),
     Provider(
-        "OpenCode Zen", ["openai/deepseek-flash"], "OPENAI_API_KEY", "https://opencode.ai/zen/go/v1", OPENAI_BASE_KEYS
+        "OpenCode Zen",
+        ["openai/deepseek-v4.1-flash"],
+        "OPENAI_API_KEY",
+        "https://opencode.ai/zen/go/v1",
+        OPENAI_BASE_KEYS,
+        list_models=True,
     ),
     Provider(
         "GLM (Z.ai)", ["anthropic/glm-5.3"], "ANTHROPIC_API_KEY", "https://api.z.ai/api/anthropic", ANTHROPIC_BASE_KEYS
@@ -136,6 +148,38 @@ def _choose(title: str, options: list[str], default: str = "", other_prompt: str
         return entries[int(choice) - 1]
 
 
+def _fuzzy_choose(title: str, options: list[str], default: str = "", other_prompt: str = "") -> str:
+    """fzf picker if it is installed, else the numbered one. A query that matches nothing is taken as typed."""
+    if not (options and shutil.which("fzf") and sys.stdin.isatty()):
+        return _choose(title, options, default, other_prompt)
+    result = subprocess.run(
+        ["fzf", "--print-query", "--reverse", "--height=40%", f"--prompt={title}> "],
+        input="\n".join(sorted(options, key=lambda o: o != default)),
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    if result.returncode == 130:  # Esc / Ctrl-C keeps the current value
+        return default
+    query, *selection = result.stdout.splitlines() or [""]
+    return selection[0] if selection else query.strip()
+
+
+def _fetch_models(base_url: str, api_key: str) -> list[str]:
+    """Chat model names from an OpenAI-compatible `/models` endpoint, empty if it can't be loaded."""
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    try:
+        response = requests.get(f"{base_url.rstrip('/')}/models", headers=headers, timeout=10)
+        response.raise_for_status()
+    except requests.RequestException as e:
+        console.print(f"[dim]Could not load the model list ({e}), showing suggestions instead.[/dim]")
+        return []
+    return [f"openai/{m['id']}" for m in response.json()["data"] if m.get("type", "chat") == "chat"]
+
+
+def _model_options(provider: Provider, base_url: str, api_key: str) -> list[str]:
+    return (provider.list_models and base_url and _fetch_models(base_url, api_key)) or provider.models
+
+
 def _detect_provider() -> str:
     """Best guess at the currently configured provider, used as the picker's default."""
     for provider in PROVIDERS:
@@ -173,27 +217,14 @@ def run_setup_wizard() -> dict[str, str]:
     # Bind the answer first: inlining `_choose` into the generator would re-ask once per provider.
     provider_name = _choose("Provider", [p.name for p in PROVIDERS], _detect_provider())
     provider = next(p for p in PROVIDERS if p.name == provider_name)
-    model_name = _choose(
-        "Model",
-        provider.models,
-        os.getenv("MSWEA_MODEL_NAME", ""),
-        "Model name (always include the provider, e.g. openai/gpt-5.4): ",
-    )
-    effort = _choose("Reasoning effort", EFFORTS, os.getenv("MSWEA_REASONING_EFFORT") or DEFAULT_REASONING_EFFORT)
-
     settings = {
         "MSWEA_CONFIGURED": "true",
         "MSWEA_NOTIFY_CHANNEL": DEFAULT_NOTIFY_CHANNEL,
         "MSWEA_COST_TRACKING": DEFAULT_COST_TRACKING,
     }
     cleared = list(MANAGED_BASE_URL_KEYS)
-    if model_name:
-        settings["MSWEA_MODEL_NAME"] = model_name
-    if effort in EFFORTS[1:]:
-        settings["MSWEA_REASONING_EFFORT"] = effort
-    else:
-        cleared.append("MSWEA_REASONING_EFFORT")
 
+    # Base URL and key come before the model so that the provider's model list can be loaded.
     base_url = ""
     if provider.base_url_keys:
         console.print(f"\n[bold yellow]Base URL[/bold yellow] for {provider.name}")
@@ -207,6 +238,18 @@ def run_setup_wizard() -> dict[str, str]:
         )
         if api_key := prompt(f"{provider.key_name}: ", default=os.getenv(provider.key_name, "")).strip():
             settings[provider.key_name] = api_key
+
+    api_key = (settings.get(provider.key_name) or os.getenv(provider.key_name, "")) if provider.key_name else ""
+    model_name = _fuzzy_choose(
+        "Model", _model_options(provider, base_url, api_key), os.getenv("MSWEA_MODEL_NAME", ""), MODEL_PROMPT
+    )
+    effort = _choose("Reasoning effort", EFFORTS, os.getenv("MSWEA_REASONING_EFFORT") or DEFAULT_REASONING_EFFORT)
+    if model_name:
+        settings["MSWEA_MODEL_NAME"] = model_name
+    if effort in EFFORTS[1:]:
+        settings["MSWEA_REASONING_EFFORT"] = effort
+    else:
+        cleared.append("MSWEA_REASONING_EFFORT")
 
     _apply(settings, cleared)
     key_line = (
@@ -232,3 +275,17 @@ def run_setup_wizard() -> dict[str, str]:
         "[dim]Revisit any time with [bold green]/setup[/bold green] or [bold green]mini-extra config setup[/bold green].[/dim]"
     )
     return settings
+
+
+def run_model_picker() -> dict[str, str]:
+    """Pick a model for the already configured provider and persist it. Returns the model and effort in effect."""
+    provider = next((p for p in PROVIDERS if p.name == _detect_provider()), Provider("Unknown"))
+    base_url = os.getenv(provider.base_url_keys[0], "") if provider.base_url_keys else ""
+    model_name = _fuzzy_choose(
+        "Model",
+        _model_options(provider, base_url, os.getenv(provider.key_name, "") if provider.key_name else ""),
+        os.getenv("MSWEA_MODEL_NAME", ""),
+        MODEL_PROMPT,
+    )
+    _apply({"MSWEA_MODEL_NAME": model_name} if model_name else {}, [])
+    return {k: v for k in ("MSWEA_MODEL_NAME", "MSWEA_REASONING_EFFORT") if (v := os.getenv(k))}

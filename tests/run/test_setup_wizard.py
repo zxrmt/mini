@@ -1,9 +1,17 @@
+import json
 import os
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import patch
 
 import pytest
 
-from minisweagent.run.utilities.setup_wizard import _detect_provider, run_setup_wizard
+from minisweagent.run.utilities.setup_wizard import (
+    _detect_provider,
+    _fetch_models,
+    run_model_picker,
+    run_setup_wizard,
+)
 
 
 def _run_wizard(
@@ -20,10 +28,10 @@ def _run_wizard(
 
 
 def test_wizard_writes_provider_model_effort_and_key(tmp_path):
-    """Picking Kimi (5) -> its only model (1) -> high effort (5) writes every variable it needs."""
+    """Picking Kimi (5) -> base URL -> key -> its only model (1) -> high effort (5) writes every variable it needs."""
     config_file = tmp_path / ".env"
 
-    settings, _ = _run_wizard(config_file, ["5", "1", "5", "https://api.kimi.com/coding/v1", "sk-kimi"])
+    settings, _ = _run_wizard(config_file, ["5", "https://api.kimi.com/coding/v1", "sk-kimi", "1", "5"])
 
     assert settings == {
         "MSWEA_CONFIGURED": "true",
@@ -50,7 +58,7 @@ def test_defaults_are_written_for_a_fresh_config_file(tmp_path):
     config_file = tmp_path / ".env"
 
     # Empty answers for the effort accept the suggested default ("high").
-    settings, _ = _run_wizard(config_file, ["1", "1", "", "sk-ant"])
+    settings, _ = _run_wizard(config_file, ["1", "sk-ant", "1", ""])
 
     assert settings["MSWEA_CONFIGURED"] == "true"
     assert settings["MSWEA_REASONING_EFFORT"] == "high"
@@ -68,7 +76,7 @@ def test_notify_and_cost_tracking_defaults_survive_an_unset_effort(tmp_path):
     config_file = tmp_path / ".env"
     config_file.write_text("MSWEA_NOTIFY_CHANNEL=none\nMSWEA_COST_TRACKING='default'\n")
 
-    settings, _ = _run_wizard(config_file, ["1", "1", "1", "sk-ant"])
+    settings, _ = _run_wizard(config_file, ["1", "sk-ant", "1", "1"])
 
     assert settings["MSWEA_NOTIFY_CHANNEL"] == "terminal_bell"
     assert settings["MSWEA_COST_TRACKING"] == "ignore_errors"
@@ -97,8 +105,8 @@ def test_switching_provider_clears_stale_base_url_but_keeps_other_api_keys(tmp_p
         "MSWEA_REASONING_EFFORT": "high",
     }
 
-    # Provider 2 (OpenAI, no base URL of its own) -> first model -> medium effort (4) -> key.
-    settings, process_env = _run_wizard(config_file, ["2", "1", "4", "sk-openai"], env)
+    # Provider 2 (OpenAI, no base URL of its own) -> key -> first model -> medium effort (4).
+    settings, process_env = _run_wizard(config_file, ["2", "sk-openai", "1", "4"], env)
 
     # The current process must not keep using the endpoint we just removed.
     assert "ANTHROPIC_BASE_URL" not in process_env
@@ -118,7 +126,7 @@ def test_leaving_effort_unset_removes_a_previously_configured_one(tmp_path):
     config_file = tmp_path / ".env"
     config_file.write_text("MSWEA_REASONING_EFFORT='high'\n")
 
-    settings, _ = _run_wizard(config_file, ["1", "1", "1", "sk-ant"], {"MSWEA_REASONING_EFFORT": "high"})
+    settings, _ = _run_wizard(config_file, ["1", "sk-ant", "1", "1"], {"MSWEA_REASONING_EFFORT": "high"})
 
     assert "MSWEA_REASONING_EFFORT" not in settings
     assert "MSWEA_REASONING_EFFORT" not in config_file.read_text()
@@ -128,7 +136,7 @@ def test_custom_model_name_via_other_entry(tmp_path):
     """Anthropic offers 2 models, so entry 3 is 'Other' and the next answer is free text."""
     config_file = tmp_path / ".env"
 
-    settings, _ = _run_wizard(config_file, ["1", "3", "anthropic/claude-haiku-4-5-20251001", "3", ""])
+    settings, _ = _run_wizard(config_file, ["1", "", "3", "anthropic/claude-haiku-4-5-20251001", "3"])
 
     assert settings["MSWEA_MODEL_NAME"] == "anthropic/claude-haiku-4-5-20251001"
     assert settings["MSWEA_REASONING_EFFORT"] == "low"
@@ -140,7 +148,7 @@ def test_custom_provider_asks_for_the_model_name_directly(tmp_path):
     """Provider 13 has no suggestions, so the model question is a plain text prompt."""
     config_file = tmp_path / ".env"
 
-    settings, _ = _run_wizard(config_file, ["13", "openai/my-model", "1", "https://my.host/v1", "sk-custom"])
+    settings, _ = _run_wizard(config_file, ["13", "https://my.host/v1", "sk-custom", "openai/my-model", "1"])
 
     assert settings["MSWEA_MODEL_NAME"] == "openai/my-model"
     assert settings["OPENAI_BASE_URL"] == settings["OPENAI_API_BASE"] == "https://my.host/v1"
@@ -149,7 +157,7 @@ def test_custom_provider_asks_for_the_model_name_directly(tmp_path):
 def test_invalid_selection_is_rejected_until_a_valid_one_is_given(tmp_path):
     config_file = tmp_path / ".env"
 
-    settings, _ = _run_wizard(config_file, ["99", "abc", "3", "1", "1", ""])
+    settings, _ = _run_wizard(config_file, ["99", "abc", "3", "", "1", "1"])
 
     assert settings["MSWEA_MODEL_NAME"] == "gemini/gemini-3-pro-preview"
 
@@ -176,3 +184,47 @@ def test_invalid_selection_is_rejected_until_a_valid_one_is_given(tmp_path):
 def test_detect_provider(env, expected):
     with patch.dict(os.environ, env, clear=True):
         assert _detect_provider() == expected
+
+
+class _ModelsHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = {"data": [{"id": "chat-a", "type": "chat"}, {"id": "embed", "type": "embedding"}, {"id": "chat-b"}]}
+        self.send_response(200 if self.path == "/v1/models" and self.headers["Authorization"] == "Bearer sk" else 401)
+        self.end_headers()
+        self.wfile.write(json.dumps(body).encode())
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def models_server():
+    server = HTTPServer(("127.0.0.1", 0), _ModelsHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/v1"
+    server.shutdown()
+
+
+def test_fetch_models_keeps_chat_models_and_falls_back_on_errors(models_server):
+    assert _fetch_models(models_server + "/", "sk") == ["openai/chat-a", "openai/chat-b"]
+    assert _fetch_models(models_server, "wrong-key") == []
+
+
+def test_model_picker_only_changes_the_model(tmp_path):
+    """`/model` keeps provider, key and effort, and reports the effort still in effect."""
+    config_file = tmp_path / ".env"
+    config_file.write_text("MSWEA_MODEL_NAME='anthropic/claude-opus-4-6-20260205'\nANTHROPIC_API_KEY='sk-ant'\n")
+    env = {"MSWEA_MODEL_NAME": "anthropic/claude-opus-4-6-20260205", "MSWEA_REASONING_EFFORT": "low"}
+    with (
+        patch("minisweagent.run.utilities.setup_wizard.global_config_file", config_file),
+        patch("minisweagent.run.utilities.setup_wizard.prompt", side_effect=["2"]),
+        patch("minisweagent.run.utilities.setup_wizard.console.print"),
+        patch.dict(os.environ, env, clear=True),
+    ):
+        assert run_model_picker() == {
+            "MSWEA_MODEL_NAME": "anthropic/claude-sonnet-4-5-20250929",
+            "MSWEA_REASONING_EFFORT": "low",
+        }
+    assert config_file.read_text() == (
+        "MSWEA_MODEL_NAME='anthropic/claude-sonnet-4-5-20250929'\nANTHROPIC_API_KEY='sk-ant'\n"
+    )

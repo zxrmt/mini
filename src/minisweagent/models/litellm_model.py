@@ -3,7 +3,6 @@ import logging
 import os
 import time
 from collections.abc import Callable
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -23,17 +22,9 @@ from minisweagent.models.utils.openai_multimodal import expand_multimodal_conten
 from minisweagent.models.utils.retry import retry
 
 logger = logging.getLogger("litellm_model")
-
-
-@contextmanager
-def _suppress_litellm_debug_info():
-    """litellm prints provider hints for models that are not in its built-in cost map."""
-    previous = litellm.suppress_debug_info
-    litellm.suppress_debug_info = True
-    try:
-        yield
-    finally:
-        litellm.suppress_debug_info = previous
+# litellm prints a red "Provider List" hint whenever it can't map a model name to a provider (e.g. in
+# cost tracking, or for the unprefixed name echoed back by the API). It is debug noise, never an error.
+litellm.suppress_debug_info = True
 
 
 def _chunk_carries_output(chunk) -> bool:
@@ -98,8 +89,7 @@ class LitellmModel:
             # Keep a single source of truth: forward the shortcut into ``model_kwargs``.
             self.config.model_kwargs.setdefault("reasoning_effort", self.config.reasoning_effort)
         if self.config.litellm_model_registry and Path(self.config.litellm_model_registry).is_file():
-            with _suppress_litellm_debug_info():
-                litellm.utils.register_model(json.loads(Path(self.config.litellm_model_registry).read_text()))
+            litellm.utils.register_model(json.loads(Path(self.config.litellm_model_registry).read_text()))
         self._last_generation_timing: dict | None = None
         self._stream_callback: Callable[[Any], None] | None = None
 
@@ -143,39 +133,35 @@ class LitellmModel:
         if not params.pop("stream", True):
             return self._completion(messages, tools=tools, **params), None
         params.setdefault("stream_options", {"include_usage": True})
-        # The stream builder re-derives the provider from the model name echoed back by the
-        # API (often without its provider prefix), which makes litellm print its
-        # "Provider List" hint on every step. It is only debug noise, so silence it here.
-        with _suppress_litellm_debug_info():
-            start = time.monotonic()
-            stream = self._completion(messages, tools=tools, stream=True, **params)
-            chunks: list = []
-            first_token_time: float | None = None
-            try:
-                for chunk in stream:
-                    if self._stream_callback is not None:
-                        self._stream_callback(chunk)
-                    if first_token_time is None and _chunk_carries_output(chunk):
-                        first_token_time = time.monotonic() - start
-                    chunks.append(chunk)
-            except TypeError:
-                if chunks:  # a real stream broke midway: let the caller's retry logic handle it
-                    raise
-                # Not a real stream: a provider or a test double returned a complete response.
-                return stream, None
-            except Exception:
-                if chunks:  # already generated output: don't risk paying for it twice
-                    raise
-                # The backend rejected streaming (e.g. unsupported `stream_options`) before
-                # producing anything, so retry as a plain request without any timing.
-                params.pop("stream_options", None)
-                return self._completion(messages, tools=tools, **params), None
-            if not chunks:
-                return stream, None
-            response = litellm.stream_chunk_builder(chunks, messages=messages)
-            if response is None:
-                return stream, None
-            end = time.monotonic()
+        start = time.monotonic()
+        stream = self._completion(messages, tools=tools, stream=True, **params)
+        chunks: list = []
+        first_token_time: float | None = None
+        try:
+            for chunk in stream:
+                if self._stream_callback is not None:
+                    self._stream_callback(chunk)
+                if first_token_time is None and _chunk_carries_output(chunk):
+                    first_token_time = time.monotonic() - start
+                chunks.append(chunk)
+        except TypeError:
+            if chunks:  # a real stream broke midway: let the caller's retry logic handle it
+                raise
+            # Not a real stream: a provider or a test double returned a complete response.
+            return stream, None
+        except Exception:
+            if chunks:  # already generated output: don't risk paying for it twice
+                raise
+            # The backend rejected streaming (e.g. unsupported `stream_options`) before
+            # producing anything, so retry as a plain request without any timing.
+            params.pop("stream_options", None)
+            return self._completion(messages, tools=tools, **params), None
+        if not chunks:
+            return stream, None
+        response = litellm.stream_chunk_builder(chunks, messages=messages)
+        if response is None:
+            return stream, None
+        end = time.monotonic()
         return response, self._timing_from_stream(response, start, end, first_token_time)
 
     @staticmethod

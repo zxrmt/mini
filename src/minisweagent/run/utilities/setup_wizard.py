@@ -108,6 +108,13 @@ PROVIDERS = [
         OPENAI_BASE_KEYS,
     ),
     Provider(
+        "StepFun (Step Plan)",
+        ["openai/step-5", "openai/step-3.7-flash"],
+        "OPENAI_API_KEY",
+        "https://api.stepfun.ai/step_plan/v1",
+        OPENAI_BASE_KEYS,
+    ),
+    Provider(
         "Ollama (local)", ["ollama_chat/qwen3-coder"], "", "http://localhost:11434", ("OLLAMA_API_BASE",), "/v1/models"
     ),
     Provider(

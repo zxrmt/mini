@@ -107,7 +107,7 @@ MSWEA_COST_TRACKING='ignore_errors'
 ```
 
 The provider list covers the official endpoints (Anthropic, OpenAI, Gemini, OpenRouter) and the
-OpenAI/Anthropic-compatible ones (Kimi, DeepSeek, OpenCode Zen, GLM, Ollama), plus a custom entry
+OpenAI/Anthropic-compatible ones (Kimi, DeepSeek, OpenCode Zen, GLM, StepFun, Ollama), plus a custom entry
 where you type the base URL yourself. Picking a provider also clears the base URL of the previous
 one, which would otherwise keep redirecting requests to the old endpoint. API keys are never removed,
 so switching back and forth doesn't cost you a key.

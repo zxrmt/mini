@@ -148,6 +148,20 @@ def test_glm_skips_the_effort_question_and_clears_a_previous_effort(tmp_path):
     assert "MSWEA_REASONING_EFFORT" not in config_file.read_text()
 
 
+def test_stepfun_uses_the_openai_endpoint_so_reasoning_effort_reaches_the_model(tmp_path):
+    """litellm rejects reasoning_effort on the Anthropic route of step-5, but passes it on the OpenAI one."""
+    config_file = tmp_path / ".env"
+
+    # StepFun (11) -> default base URL -> key -> step-5 (1) -> max effort (6)
+    settings, _ = _run_wizard(config_file, ["11", "https://api.stepfun.ai/step_plan/v1", "sk-step", "1", "6"])
+
+    assert settings["MSWEA_MODEL_NAME"] == "openai/step-5"
+    assert settings["MSWEA_REASONING_EFFORT"] == "max"
+    assert settings["OPENAI_BASE_URL"] == settings["OPENAI_API_BASE"] == "https://api.stepfun.ai/step_plan/v1"
+    assert settings["OPENAI_API_KEY"] == "sk-step"
+    assert "ANTHROPIC_API_BASE" not in settings
+
+
 def test_custom_model_name_via_other_entry(tmp_path):
     """Anthropic offers 2 models, so entry 3 is 'Other' and the next answer is free text."""
     config_file = tmp_path / ".env"
@@ -161,10 +175,10 @@ def test_custom_model_name_via_other_entry(tmp_path):
 
 
 def test_custom_provider_asks_for_the_model_name_directly(tmp_path):
-    """Provider 13 has no suggestions, so the model question is a plain text prompt."""
+    """Provider 14 has no suggestions, so the model question is a plain text prompt."""
     config_file = tmp_path / ".env"
 
-    settings, _ = _run_wizard(config_file, ["13", "https://my.host/v1", "sk-custom", "openai/my-model", "1"])
+    settings, _ = _run_wizard(config_file, ["14", "https://my.host/v1", "sk-custom", "openai/my-model", "1"])
 
     assert settings["MSWEA_MODEL_NAME"] == "openai/my-model"
     assert settings["OPENAI_BASE_URL"] == settings["OPENAI_API_BASE"] == "https://my.host/v1"

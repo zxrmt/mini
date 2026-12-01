@@ -11,6 +11,7 @@ from minisweagent.run.utilities.setup_wizard import (
     _detect_provider,
     _fetch_models,
     _model_options,
+    run_effort_picker,
     run_model_picker,
     run_setup_wizard,
 )
@@ -271,3 +272,28 @@ def test_model_picker_only_changes_the_model(tmp_path):
     assert config_file.read_text() == (
         "MSWEA_MODEL_NAME='anthropic/claude-sonnet-4-5-20250929'\nANTHROPIC_API_KEY='sk-ant'\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected_effort"),
+    [("6", "max"), ("1", None)],
+)
+def test_effort_picker_only_changes_the_effort(tmp_path, answer, expected_effort):
+    """`/effort` keeps the model, and `(leave unset)` removes the effort from file and process."""
+    config_file = tmp_path / ".env"
+    config_file.write_text("MSWEA_MODEL_NAME='openai/gpt-5.4'\nMSWEA_REASONING_EFFORT='high'\n")
+    env = {"MSWEA_MODEL_NAME": "openai/gpt-5.4", "MSWEA_REASONING_EFFORT": "high"}
+    with (
+        patch("minisweagent.run.utilities.setup_wizard.global_config_file", config_file),
+        patch("minisweagent.run.utilities.setup_wizard.prompt", side_effect=[answer]),
+        patch("minisweagent.run.utilities.setup_wizard.console.print"),
+        patch.dict(os.environ, env, clear=True),
+    ):
+        assert run_effort_picker() == {"MSWEA_MODEL_NAME": "openai/gpt-5.4"} | (
+            {"MSWEA_REASONING_EFFORT": expected_effort} if expected_effort else {}
+        )
+        assert os.getenv("MSWEA_REASONING_EFFORT") == expected_effort
+    content = config_file.read_text()
+    assert "MSWEA_MODEL_NAME='openai/gpt-5.4'" in content
+    assert ("MSWEA_REASONING_EFFORT='max'" in content) == (expected_effort == "max")
+    assert "MSWEA_REASONING_EFFORT='high'" not in content

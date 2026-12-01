@@ -64,7 +64,8 @@ def print_slash_commands_help(mode: str) -> None:
         f"[bold green]/resume[/bold green] to list saved conversations and continue one\n"
         f"[bold green]/compact[/bold green] to summarize the conversation into a smaller context\n"
         f"[bold green]/setup[/bold green] to change provider, model, reasoning effort or API key\n"
-        f"[bold green]/model[/bold green] to pick a model from the configured provider",
+        f"[bold green]/model[/bold green] to pick a model from the configured provider\n"
+        f"[bold green]/effort[/bold green] to change the reasoning effort",
     )
 
 
@@ -674,12 +675,12 @@ class InteractiveAgent(DefaultAgent):
                 return message
 
     def _run_setup(self, command: str = "/setup") -> None:
-        """`/setup` or `/model`: run the wizard or model picker and apply the new settings to the running session."""
+        """`/setup`, `/model` or `/effort`: run the wizard or a picker and apply the new settings to the running session."""
         # Imported here because `run` sits above `agents`, and to keep the agent import cheap.
         from minisweagent.models import get_model
-        from minisweagent.run.utilities.setup_wizard import run_model_picker, run_setup_wizard
+        from minisweagent.run.utilities.setup_wizard import run_picker
 
-        settings = run_model_picker() if command == "/model" else run_setup_wizard()
+        settings = run_picker(command)
         if not (model_name := settings.get("MSWEA_MODEL_NAME")):
             console.print("[bold red]No model selected, keeping the current one.[/bold red]")
             return
@@ -714,7 +715,7 @@ class InteractiveAgent(DefaultAgent):
                     f"[dim]({before} messages -> {len(self.messages)})[/dim]"
                 )
             return self._prompt_and_handle_slash_commands(prompt)
-        if user_input in ("/setup", "/model"):
+        if user_input in ("/setup", "/model", "/effort"):
             self._run_setup(user_input)
             return self._prompt_and_handle_slash_commands(prompt)
         if user_input == "/new" or user_input.startswith("/new "):

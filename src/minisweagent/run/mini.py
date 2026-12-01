@@ -61,10 +61,10 @@ def _multiline_prompt() -> str:
 
 
 def _apply_setup(config: dict, config_spec: list[str], command: str = "/setup") -> None:
-    """`/setup` or `/model` before the run starts: run the wizard or model picker and adopt its settings."""
-    from minisweagent.run.utilities.setup_wizard import run_model_picker, run_setup_wizard
+    """`/setup`, `/model` or `/effort` before the run starts: run the wizard or a picker and adopt its settings."""
+    from minisweagent.run.utilities.setup_wizard import run_picker
 
-    settings = run_model_picker() if command == "/model" else run_setup_wizard()
+    settings = run_picker(command)
     model_config = config.setdefault("model", {})
     model_config["model_name"] = settings.get("MSWEA_MODEL_NAME") or model_config.get("model_name")
     # The wizard is authoritative for the effort now, so drop the value folded in from the old .env.
@@ -76,7 +76,7 @@ def _apply_setup(config: dict, config_spec: list[str], command: str = "/setup") 
 
 
 def _prompt_for_initial_task(config: dict, config_spec: list[str]) -> tuple[str, Path | None]:
-    """Ask the user for the first task, handling the `/h`, `/resume`, `/new`, `/setup` and `/model` commands.
+    """Ask the user for the first task, handling the `/h`, `/resume`, `/new`, `/setup`, `/model` and `/effort` commands.
 
     Slash commands are handled here (rather than by the agent) because the model is only loaded
     after the user answers, keeping startup cheap. Returns the task to run and, when the user asked
@@ -93,7 +93,7 @@ def _prompt_for_initial_task(config: dict, config_spec: list[str]) -> tuple[str,
         if user_input in ("/h", "/help"):
             print_slash_commands_help(str(agent_config.get("mode", "confirm")))
             continue
-        if user_input in ("/setup", "/model"):
+        if user_input in ("/setup", "/model", "/effort"):
             _apply_setup(config, config_spec, user_input)
             continue
         if user_input == "/resume" or user_input.startswith("/resume "):

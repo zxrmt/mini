@@ -9,6 +9,7 @@ SLASH_COMMANDS = {
     "/help": "show available commands",
     "/setup": "change provider, model, reasoning effort or API key",
     "/model": "pick a model from the configured provider",
+    "/effort": "change the reasoning effort",
     "/compact": "summarize the conversation into a smaller context",
     "/new": "start a new conversation",
     "/resume": "list saved conversations and continue one",

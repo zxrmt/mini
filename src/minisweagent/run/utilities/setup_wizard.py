@@ -3,7 +3,7 @@
 """Guided onboarding: pick a provider, model, reasoning effort and API key, then write everything
 to the global config file, so the `.env` file never has to be edited by hand.
 
-Used by `mini-extra config setup`, by the first-run prompt and by the `/setup` and `/model` slash commands.
+Used by `mini-extra config setup`, by the first-run prompt and by the `/setup`, `/model` and `/effort` slash commands.
 """
 
 import os
@@ -322,4 +322,25 @@ def run_model_picker() -> dict[str, str]:
         MODEL_PROMPT,
     )
     _apply({"MSWEA_MODEL_NAME": model_name} if model_name else {}, [])
+    return _model_settings()
+
+
+def run_effort_picker() -> dict[str, str]:
+    """Pick the reasoning effort only and persist it. Returns the model and effort in effect."""
+    if not next((p for p in PROVIDERS if p.name == _detect_provider()), Provider("Unknown")).efforts:
+        console.print("[dim]Note: the configured provider ignores the reasoning effort.[/dim]")
+    effort = _fuzzy_choose("Reasoning effort", EFFORTS, os.getenv("MSWEA_REASONING_EFFORT") or EFFORTS[0])
+    if effort in EFFORTS[1:]:
+        _apply({"MSWEA_REASONING_EFFORT": effort}, [])
+    else:
+        _apply({}, ["MSWEA_REASONING_EFFORT"])
+    return _model_settings()
+
+
+def _model_settings() -> dict[str, str]:
     return {k: v for k in ("MSWEA_MODEL_NAME", "MSWEA_REASONING_EFFORT") if (v := os.getenv(k))}
+
+
+def run_picker(command: str) -> dict[str, str]:
+    """Run the wizard (`/setup`) or a single picker (`/model`, `/effort`) and return the settings in effect."""
+    return {"/model": run_model_picker, "/effort": run_effort_picker}.get(command, run_setup_wizard)()

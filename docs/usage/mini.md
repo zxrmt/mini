@@ -121,6 +121,9 @@ cloud), the model list is loaded live from the provider's models endpoint. If
 finder. Typing a model name that matches nothing uses that name as-is, and `Esc` keeps the current
 choice.
 
+To only change the reasoning effort, type `/effort`. Like `/model`, it applies to the running session
+and is saved to the global config. Pick `(leave unset)` to use the model's default.
+
 ## Miscellaneous tips
 
 - `mini` saves the full history of your last run to your global config directory.

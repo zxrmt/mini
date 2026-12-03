@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import requests
 from dotenv import dotenv_values, set_key, unset_key
@@ -18,6 +19,7 @@ from rich.console import Console
 from rich.panel import Panel
 
 from minisweagent import global_config_file
+from minisweagent.config import builtin_config_dir
 
 console = Console(highlight=False)
 
@@ -34,6 +36,10 @@ MODEL_PROMPT = "Model name (always include the provider, e.g. openai/gpt-5.4): "
 DEFAULT_REASONING_EFFORT = "high"
 DEFAULT_NOTIFY_CHANNEL = "terminal_bell"
 DEFAULT_COST_TRACKING = "ignore_errors"
+# LiteLLM drops `reasoning_effort` for models it doesn't know, so MiniMax-M4 needs a registry entry
+# that declares adaptive thinking. The wizard installs it next to the global config file.
+MINIMAX_MODEL_REGISTRY = builtin_config_dir / "minimax_model_registry.json"
+MODEL_REGISTRY_FILENAME = "litellm_model_registry.json"
 
 
 @dataclass
@@ -99,6 +105,7 @@ PROVIDERS = [
         "ANTHROPIC_API_KEY",
         "https://api.minimax.io/anthropic",
         ANTHROPIC_BASE_KEYS,
+        "https://api.minimax.io/v1/models",
     ),
     Provider(
         "Xiaomi MiMo",
@@ -241,6 +248,19 @@ def _apply(settings: dict[str, str], cleared: list[str]) -> None:
         os.environ[key] = value
 
 
+def _install_minimax_model_registry() -> Path | None:
+    """Copy the bundled MiniMax LiteLLM model registry next to the global config file.
+
+    Returns the destination, or None when the bundled file is missing.
+    """
+    if not MINIMAX_MODEL_REGISTRY.is_file():
+        return None
+    destination = global_config_file.parent / MODEL_REGISTRY_FILENAME
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(MINIMAX_MODEL_REGISTRY, destination)
+    return destination
+
+
 def run_setup_wizard() -> dict[str, str]:
     """Ask for provider/model/reasoning effort/API key and persist them. Returns what was written."""
     console.print(_INTRO)
@@ -286,6 +306,7 @@ def run_setup_wizard() -> dict[str, str]:
         cleared.append("MSWEA_REASONING_EFFORT")
 
     _apply(settings, cleared)
+    registry_file = _install_minimax_model_registry()
     key_line = (
         f"{provider.key_name}  {_mask(os.getenv(provider.key_name, ''))}" if provider.key_name else "not required"
     )
@@ -298,7 +319,8 @@ def run_setup_wizard() -> dict[str, str]:
             f"[bold]Costs[/bold]     {DEFAULT_COST_TRACKING}\n"
             f"[bold]Base URL[/bold]  {base_url or 'provider default'}\n"
             f"[bold]API key[/bold]   {key_line}\n"
-            f"[bold]Saved to[/bold]  [dim]{global_config_file}[/dim]",
+            f"[bold]Saved to[/bold]  [dim]{global_config_file}[/dim]\n"
+            f"[bold]Registry[/bold]  [dim]{registry_file or 'not installed'}[/dim]",
             title="Setup complete",
             title_align="left",
             border_style="green",

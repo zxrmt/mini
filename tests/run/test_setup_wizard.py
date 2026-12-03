@@ -6,7 +6,10 @@ from unittest.mock import patch
 
 import pytest
 
+from minisweagent.config import builtin_config_dir
 from minisweagent.run.utilities.setup_wizard import (
+    MINIMAX_MODEL_REGISTRY,
+    MODEL_REGISTRY_FILENAME,
     Provider,
     _detect_provider,
     _fetch_models,
@@ -54,6 +57,49 @@ def test_wizard_writes_provider_model_effort_and_key(tmp_path):
     assert "OPENAI_API_BASE='https://api.kimi.com/coding/v1'" in content
     assert "OPENAI_API_KEY='sk-kimi'" in content
     assert "MSWEA_CONFIGURED='true'" in content
+
+
+def test_setup_installs_the_minimax_model_registry(tmp_path):
+    """`/setup` copies the bundled MiniMax registry next to the config file, whatever provider is picked."""
+    config_file = tmp_path / ".env"
+
+    _run_wizard(config_file, ["1", "sk-ant", "1", "5"])
+
+    registry = tmp_path / MODEL_REGISTRY_FILENAME
+    assert MINIMAX_MODEL_REGISTRY == builtin_config_dir / "minimax_model_registry.json"
+    assert json.loads(registry.read_text()) == json.loads(MINIMAX_MODEL_REGISTRY.read_text())
+    assert json.loads(registry.read_text())["MiniMax-M4"]["supports_adaptive_thinking"] is True
+
+
+def test_installed_registry_makes_litellm_forward_the_reasoning_effort(tmp_path):
+    """Without a registry entry litellm drops `reasoning_effort` for MiniMax-M4 instead of sending it."""
+    from litellm.utils import get_optional_params, register_model
+
+    register_model(json.loads(MINIMAX_MODEL_REGISTRY.read_text()))
+    params = get_optional_params(
+        model="MiniMax-M4", custom_llm_provider="anthropic", reasoning_effort="high", drop_params=True
+    )
+
+    # MiniMax-M4 only understands adaptive thinking plus `output_config.effort`.
+    assert params["thinking"] == {"type": "adaptive", "display": "summarized"}
+    assert params["output_config"] == {"effort": "high"}
+
+
+def test_pickers_do_not_install_the_model_registry(tmp_path):
+    """Only the full wizard installs the registry; `/model` and `/effort` leave it alone."""
+    config_file = tmp_path / ".env"
+    config_file.write_text("MSWEA_MODEL_NAME='anthropic/claude-opus-4-6-20260205'\n")
+    env = {"MSWEA_MODEL_NAME": "anthropic/claude-opus-4-6-20260205"}
+    with (
+        patch("minisweagent.run.utilities.setup_wizard.global_config_file", config_file),
+        patch("minisweagent.run.utilities.setup_wizard.prompt", side_effect=["2", "5"]),
+        patch("minisweagent.run.utilities.setup_wizard.console.print"),
+        patch.dict(os.environ, env, clear=True),
+    ):
+        run_model_picker()
+        run_effort_picker()
+
+    assert not (tmp_path / MODEL_REGISTRY_FILENAME).exists()
 
 
 def test_defaults_are_written_for_a_fresh_config_file(tmp_path):

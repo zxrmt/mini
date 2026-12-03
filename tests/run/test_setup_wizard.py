@@ -10,6 +10,7 @@ from minisweagent.config import builtin_config_dir
 from minisweagent.run.utilities.setup_wizard import (
     MINIMAX_MODEL_REGISTRY,
     MODEL_REGISTRY_FILENAME,
+    REGISTRY_PATH_KEY,
     Provider,
     _detect_provider,
     _fetch_models,
@@ -48,6 +49,7 @@ def test_wizard_writes_provider_model_effort_and_key(tmp_path):
         "OPENAI_BASE_URL": "https://api.kimi.com/coding/v1",
         "OPENAI_API_BASE": "https://api.kimi.com/coding/v1",
         "OPENAI_API_KEY": "sk-kimi",
+        REGISTRY_PATH_KEY: str(tmp_path / MODEL_REGISTRY_FILENAME),
     }
     content = config_file.read_text()
     assert "MSWEA_MODEL_NAME='openai/kimi-for-coding'" in content
@@ -63,12 +65,29 @@ def test_setup_installs_the_minimax_model_registry(tmp_path):
     """`/setup` copies the bundled MiniMax registry next to the config file, whatever provider is picked."""
     config_file = tmp_path / ".env"
 
-    _run_wizard(config_file, ["1", "sk-ant", "1", "5"])
+    settings, process_env = _run_wizard(config_file, ["1", "sk-ant", "1", "5"])
 
     registry = tmp_path / MODEL_REGISTRY_FILENAME
     assert MINIMAX_MODEL_REGISTRY == builtin_config_dir / "minimax_model_registry.json"
     assert json.loads(registry.read_text()) == json.loads(MINIMAX_MODEL_REGISTRY.read_text())
     assert json.loads(registry.read_text())["MiniMax-M4"]["supports_adaptive_thinking"] is True
+    # The registry is only loaded when the variable points at it, so `/setup` has to set it too.
+    assert settings[REGISTRY_PATH_KEY] == process_env[REGISTRY_PATH_KEY] == str(registry)
+    assert f"{REGISTRY_PATH_KEY}='{registry}'" in config_file.read_text()
+
+
+def test_setup_does_not_hijack_a_registry_path_configured_elsewhere(tmp_path):
+    """A registry the user pointed at themselves keeps its entries and its path."""
+    config_file = tmp_path / ".env"
+    env = {REGISTRY_PATH_KEY: "/elsewhere/registry.json"}
+
+    settings, process_env = _run_wizard(config_file, ["1", "sk-ant", "1", "5"], env)
+
+    assert REGISTRY_PATH_KEY not in settings
+    assert process_env[REGISTRY_PATH_KEY] == "/elsewhere/registry.json"
+    assert REGISTRY_PATH_KEY not in config_file.read_text()
+    # The MiniMax registry is still installed, so it can be merged into the configured one by hand.
+    assert (tmp_path / MODEL_REGISTRY_FILENAME).is_file()
 
 
 def test_installed_registry_makes_litellm_forward_the_reasoning_effort(tmp_path):

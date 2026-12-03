@@ -40,6 +40,7 @@ DEFAULT_COST_TRACKING = "ignore_errors"
 # that declares adaptive thinking. The wizard installs it next to the global config file.
 MINIMAX_MODEL_REGISTRY = builtin_config_dir / "minimax_model_registry.json"
 MODEL_REGISTRY_FILENAME = "litellm_model_registry.json"
+REGISTRY_PATH_KEY = "LITELLM_MODEL_REGISTRY_PATH"
 
 
 @dataclass
@@ -261,6 +262,15 @@ def _install_minimax_model_registry() -> Path | None:
     return destination
 
 
+def _may_point_registry_at(destination: Path) -> bool:
+    """Whether `LITELLM_MODEL_REGISTRY_PATH` may be pointed at the installed registry.
+
+    A registry the user configured elsewhere holds their own entries, so it is never hijacked.
+    """
+    current = os.getenv(REGISTRY_PATH_KEY)
+    return not current or Path(current) == destination
+
+
 def run_setup_wizard() -> dict[str, str]:
     """Ask for provider/model/reasoning effort/API key and persist them. Returns what was written."""
     console.print(_INTRO)
@@ -305,8 +315,18 @@ def run_setup_wizard() -> dict[str, str]:
     else:
         cleared.append("MSWEA_REASONING_EFFORT")
 
-    _apply(settings, cleared)
     registry_file = _install_minimax_model_registry()
+    # The registry is only loaded when `LITELLM_MODEL_REGISTRY_PATH` points at it, so point it there.
+    registry_active = registry_file is not None and _may_point_registry_at(registry_file)
+    if registry_active:
+        settings[REGISTRY_PATH_KEY] = str(registry_file)
+    _apply(settings, cleared)
+    if registry_file is not None and not registry_active:
+        console.print(
+            f"[dim]Installed the MiniMax model registry at {registry_file}, but {REGISTRY_PATH_KEY} still "
+            f"points at {os.getenv(REGISTRY_PATH_KEY)}. Add the MiniMax-M4 entry there for the reasoning "
+            "effort to reach the model.[/dim]"
+        )
     key_line = (
         f"{provider.key_name}  {_mask(os.getenv(provider.key_name, ''))}" if provider.key_name else "not required"
     )

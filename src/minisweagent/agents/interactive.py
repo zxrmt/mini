@@ -678,7 +678,7 @@ class InteractiveAgent(DefaultAgent):
         """`/setup`, `/model` or `/effort`: run the wizard or a picker and apply the new settings to the running session."""
         # Imported here because `run` sits above `agents`, and to keep the agent import cheap.
         from minisweagent.models import get_model
-        from minisweagent.run.utilities.setup_wizard import run_picker
+        from minisweagent.run.utilities.setup_wizard import REGISTRY_PATH_KEY, run_picker
 
         settings = run_picker(command)
         if not (model_name := settings.get("MSWEA_MODEL_NAME")):
@@ -691,6 +691,9 @@ class InteractiveAgent(DefaultAgent):
         # Let `get_model` re-derive these for the new provider instead of carrying the old ones over.
         config.pop("set_cache_control", None)
         config.get("model_kwargs", {}).pop("reasoning_effort", None)
+        # The wizard may have just installed a model registry; the dumped value is the old one.
+        if (registry := settings.get(REGISTRY_PATH_KEY)) and not config.get("litellm_model_registry"):
+            config["litellm_model_registry"] = registry
         self.model = get_model(config=config)
         console.print(f"[bold green]Now using {self.model.config.model_name}[/bold green]")
 

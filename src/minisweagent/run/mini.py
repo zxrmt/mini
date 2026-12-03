@@ -62,7 +62,7 @@ def _multiline_prompt() -> str:
 
 def _apply_setup(config: dict, config_spec: list[str], command: str = "/setup") -> None:
     """`/setup`, `/model` or `/effort` before the run starts: run the wizard or a picker and adopt its settings."""
-    from minisweagent.run.utilities.setup_wizard import run_picker
+    from minisweagent.run.utilities.setup_wizard import REGISTRY_PATH_KEY, run_picker
 
     settings = run_picker(command)
     model_config = config.setdefault("model", {})
@@ -70,6 +70,9 @@ def _apply_setup(config: dict, config_spec: list[str], command: str = "/setup") 
     # The wizard is authoritative for the effort now, so drop the value folded in from the old .env.
     model_config["reasoning_effort"] = settings.get("MSWEA_REASONING_EFFORT")
     model_config.get("model_kwargs", {}).pop("reasoning_effort", None)
+    # The wizard may have just installed a model registry, which only counts once the model is built.
+    if (registry := settings.get(REGISTRY_PATH_KEY)) and not model_config.get("litellm_model_registry"):
+        model_config["litellm_model_registry"] = registry
     console.print(
         _welcome_board(get_model_name(config=model_config), config_spec, config.get("agent", {}), model_config)
     )

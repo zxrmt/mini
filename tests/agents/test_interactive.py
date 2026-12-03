@@ -2130,6 +2130,19 @@ def test_setup_slash_command_swaps_the_running_model(
     assert agent.model.config.set_cache_control == ("default_end" if "anthropic" in expected_name else None)
 
 
+def test_setup_slash_command_adopts_an_installed_model_registry(default_config, tmp_path, monkeypatch):
+    """A registry the wizard just installed has to reach the live session, not only the next start."""
+    monkeypatch.delenv("MSWEA_REASONING_EFFORT", raising=False)
+    registry = tmp_path / "litellm_model_registry.json"
+    agent = InteractiveAgent(_make_model([("hi", [])]), LocalEnvironment(), **default_config)
+
+    settings = {"MSWEA_MODEL_NAME": "anthropic/MiniMax-M4", "LITELLM_MODEL_REGISTRY_PATH": str(registry)}
+    with patch("minisweagent.run.utilities.setup_wizard.run_setup_wizard", return_value=settings):
+        agent._run_setup()
+
+    assert agent.model.config.litellm_model_registry == str(registry)
+
+
 def test_setup_slash_command_keeps_the_model_when_no_model_was_chosen(default_config):
     agent = InteractiveAgent(_make_model([("hi", [])]), LocalEnvironment(), **default_config)
     model = agent.model

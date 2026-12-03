@@ -22,7 +22,8 @@ src/minisweagent/config/default.yaml
 src/minisweagent/config/inspector.tcss
 src/minisweagent/config/mini.yaml
 src/minisweagent/config/mini_textbased.yaml
-src/minisweagent/config/__pycache__/__init__.cpython-313.pyc
+src/minisweagent/config/minimax_model_registry.json
+src/minisweagent/config/__pycache__/__init__.cpython-314.pyc
 src/minisweagent/config/benchmarks/__init__.py
 src/minisweagent/config/benchmarks/programbench.yaml
 src/minisweagent/config/benchmarks/swebench.yaml

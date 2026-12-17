@@ -271,6 +271,9 @@ def main(
         console.print(f"Resuming interrupted run from [bold green]'{resume_file}'[/bold green]")
     elif (configured_task := config.get("run", {}).get("task", UNSET)) is not UNSET:
         run_task = configured_task
+        # A task given up front (`mini -t ...`) is one-shot: exit after submitting it instead
+        # of dropping into the interactive "Task Completed" prompt.
+        config.setdefault("agent", {}).setdefault("confirm_exit", False)
     else:
         run_task, prompted_resume = _prompt_for_initial_task(config, config_spec)
 

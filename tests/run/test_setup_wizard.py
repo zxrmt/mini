@@ -228,6 +228,32 @@ def test_stepfun_uses_the_openai_endpoint_so_reasoning_effort_reaches_the_model(
     assert "ANTHROPIC_API_BASE" not in settings
 
 
+def test_openscale_uses_the_openai_endpoint_and_keeps_the_vendor_in_the_model_name(tmp_path):
+    config_file = tmp_path / ".env"
+
+    # OpenScale (12) -> default base URL -> key -> deepseek-v4.1-flash (1) -> high effort (5)
+    settings, _ = _run_wizard(config_file, ["12", "https://api.openscale.so/v1", "sk-scale", "1", "5"])
+
+    assert settings["MSWEA_MODEL_NAME"] == "openai/deepseek/deepseek-v4.1-flash"
+    assert settings["MSWEA_REASONING_EFFORT"] == "high"
+    assert settings["OPENAI_BASE_URL"] == settings["OPENAI_API_BASE"] == "https://api.openscale.so/v1"
+    assert settings["OPENAI_API_KEY"] == "sk-scale"
+    assert "ANTHROPIC_API_BASE" not in settings
+
+
+def test_tarka_uses_the_openai_endpoint(tmp_path):
+    config_file = tmp_path / ".env"
+
+    # Tarka (13) -> default base URL -> key -> deepseek-v4.1-flash (1) -> high effort (5)
+    settings, _ = _run_wizard(config_file, ["13", "https://tarka.rest/v1", "tk_live_test", "1", "5"])
+
+    assert settings["MSWEA_MODEL_NAME"] == "openai/deepseek-v4.1-flash"
+    assert settings["MSWEA_REASONING_EFFORT"] == "high"
+    assert settings["OPENAI_BASE_URL"] == settings["OPENAI_API_BASE"] == "https://tarka.rest/v1"
+    assert settings["OPENAI_API_KEY"] == "tk_live_test"
+    assert "ANTHROPIC_API_BASE" not in settings
+
+
 def test_custom_model_name_via_other_entry(tmp_path):
     """Anthropic offers 2 models, so entry 3 is 'Other' and the next answer is free text."""
     config_file = tmp_path / ".env"
@@ -241,10 +267,10 @@ def test_custom_model_name_via_other_entry(tmp_path):
 
 
 def test_custom_provider_asks_for_the_model_name_directly(tmp_path):
-    """Provider 14 has no suggestions, so the model question is a plain text prompt."""
+    """Provider 16 has no suggestions, so the model question is a plain text prompt."""
     config_file = tmp_path / ".env"
 
-    settings, _ = _run_wizard(config_file, ["14", "https://my.host/v1", "sk-custom", "openai/my-model", "1"])
+    settings, _ = _run_wizard(config_file, ["16", "https://my.host/v1", "sk-custom", "openai/my-model", "1"])
 
     assert settings["MSWEA_MODEL_NAME"] == "openai/my-model"
     assert settings["OPENAI_BASE_URL"] == settings["OPENAI_API_BASE"] == "https://my.host/v1"

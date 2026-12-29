@@ -123,6 +123,15 @@ PROVIDERS = [
         OPENAI_BASE_KEYS,
     ),
     Provider(
+        "OpenScale",
+        ["openai/deepseek/deepseek-v4.1-flash"],
+        "OPENAI_API_KEY",
+        "https://api.openscale.so/v1",
+        OPENAI_BASE_KEYS,
+        "/models",
+    ),
+    Provider("Tarka", ["openai/deepseek-v4.1-flash"], "OPENAI_API_KEY", "https://tarka.rest/v1", OPENAI_BASE_KEYS),
+    Provider(
         "Ollama (local)", ["ollama_chat/qwen3-coder"], "", "http://localhost:11434", ("OLLAMA_API_BASE",), "/v1/models"
     ),
     Provider(

@@ -1,3 +1,4 @@
+import contextlib
 import os
 import platform
 import re
@@ -159,8 +160,13 @@ def _referenced_paths(command: str, cwd: str) -> Iterator[tuple[str, str]]:
         index += 1
 
 
+def _kill(process: subprocess.Popen) -> None:
+    with contextlib.suppress(ProcessLookupError):  # it may have ended just now
+        os.killpg(process.pid, signal.SIGKILL) if os.name == "posix" else process.kill()
+
+
 def _run(command: str, cwd: str, env: dict[str, str], timeout: int) -> subprocess.CompletedProcess[str]:
-    """Like subprocess.run, but kills the whole process group on timeout so no children are orphaned."""
+    """Like subprocess.run, but kills the whole process group on timeout or interruption so no children are orphaned."""
     process = subprocess.Popen(
         command,
         shell=True,
@@ -176,7 +182,10 @@ def _run(command: str, cwd: str, env: dict[str, str], timeout: int) -> subproces
     try:
         stdout, _ = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL) if os.name == "posix" else process.kill()
+        _kill(process)
         stdout, _ = process.communicate()
         raise subprocess.TimeoutExpired(command, timeout, output=stdout)
+    except BaseException:  # Ctrl+C or a request to stop: the command must not outlive the agent
+        _kill(process)
+        raise
     return subprocess.CompletedProcess(command, process.returncode, stdout=stdout)

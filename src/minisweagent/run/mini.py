@@ -5,6 +5,9 @@
 
 import json
 import os
+import signal
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +54,17 @@ Examples:
 
 console = Console(highlight=False)
 app = typer.Typer(rich_markup_mode="rich")
+
+
+_STOP_SIGNALS = [getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)]
+
+
+def _stop(number: int, _frame) -> None:
+    """End in order: the exception stops the running command, and the agent saves its trajectory."""
+    for other in _STOP_SIGNALS:  # a second signal must not interrupt that
+        signal.signal(other, signal.SIG_IGN)
+    sys.stdout = sys.stderr = open(os.devnull, "w")  # the terminal may be gone
+    sys.exit(128 + number)
 
 
 def _multiline_prompt() -> str:
@@ -163,6 +177,8 @@ def main(
     output: Path | None = typer.Option(DEFAULT_OUTPUT_FILE, "-o", "--output", help="Output trajectory file"),
     exit_immediately: bool = typer.Option(False, "--exit-immediately", help="Exit immediately when the agent wants to finish instead of prompting.", rich_help_panel="Advanced"),
     resume: bool = typer.Option(False, "-r", "--resume", help="Continue an interrupted run from its saved trajectory instead of starting a new task.", rich_help_panel="Advanced"),
+    time_limit: int | None = typer.Option(None, "--time-limit", envvar="MSWEA_TIME_LIMIT", help="Stop after this many seconds. With --resume, the time counts from now.", rich_help_panel="Advanced"),
+    control_dir: Path | None = typer.Option(None, "--control-dir", envvar="MSWEA_CONTROL_DIR", help="Folder for status.json and incoming messages, for programs that run mini", rich_help_panel="Advanced"),
     resume_path: Path | None = typer.Argument(None, help="Trajectory to resume from (defaults to the --output file)."),
 ) -> Any:
     # fmt: on
@@ -170,6 +186,10 @@ def main(
     if isinstance(tokens, str) and tokens:
         set_token(tokens)
     configure_if_first_time()
+    # These two belong to this run only, not to a `mini` that the agent itself may start.
+    os.environ.pop("MSWEA_TIME_LIMIT", None)
+    os.environ.pop("MSWEA_CONTROL_DIR", None)
+    time_limit = time_limit if isinstance(time_limit, int) else None
 
     # Build the config from the command line arguments
     configs = [get_config_from_spec(spec) for spec in config_spec]
@@ -185,6 +205,8 @@ def main(
             "output_path": output or UNSET,
             "notify_channel": notify_channel if isinstance(notify_channel, str) else UNSET,
             "conversation_dir": DEFAULT_CONVERSATIONS_DIR,
+            "wall_time_limit_seconds": time_limit or UNSET,
+            "control_dir": control_dir if isinstance(control_dir, Path) else UNSET,
         },
         "model": {
             "model_class": model_class or UNSET,
@@ -282,10 +304,16 @@ def main(
     agent = get_agent(model, env, config.get("agent", {}), default_type="interactive")
     if resume:
         agent.load(resume_file)
+        if time_limit:
+            agent.config.wall_time_limit_seconds = time_limit + int(time.time() - agent._start_time)
+        if isinstance(task, str) and task:
+            agent.continue_with(task)
     elif prompted_resume is not None:
         # Continue the conversation chosen with `/resume` at the initial prompt (`mini` uses the
         # interactive agent, whose `resume_conversation` also re-opens finished conversations).
         getattr(agent, "resume_conversation", agent.load)(prompted_resume)
+    for number in _STOP_SIGNALS:
+        signal.signal(number, _stop)
     agent.run(run_task)
     if (output_path := config.get("agent", {}).get("output_path")):
         console.print(f"Saved trajectory to [bold green]'{output_path}'[/bold green]")

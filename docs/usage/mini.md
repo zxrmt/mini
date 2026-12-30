@@ -42,6 +42,20 @@ mini -r -o path/to/run.traj.json     # same, using --output
 
 Resuming restores the message history, the task, the accumulated cost/model calls and the model and
 environment configuration, then continues from the last saved step and writes back to the same file.
+Add `-t "message"` to tell the model something first; this also reopens a run that had already finished.
+
+## Following and steering a run from another program
+
+`--control-dir DIR` (or `MSWEA_CONTROL_DIR`) lets another program work with a running `mini`:
+
+- `DIR/status.json` says what the agent is doing: `state` (`model`, `command`, `waiting` or `ended`), `step`,
+  `command`, `context_tokens`, `elapsed_seconds` and `last_reply`.
+- Messages in `DIR/inbox/*.txt` are given to the model before its next call, in the order of their names, and
+  renamed to `*.read`. Write a message under another name first and rename it, so that it is never read half finished.
+
+`--time-limit SECONDS` (or `MSWEA_TIME_LIMIT`) stops the run after that time. The model is told when half and when a
+fifth of the time is left (`agent.time_warnings`). `agent.auto_compact_tokens` compacts the conversation (see below)
+once it reaches that size. `SIGTERM` and `SIGHUP` end `mini` in order: they stop its command and save the trajectory.
 
 ## Modes of operation
 

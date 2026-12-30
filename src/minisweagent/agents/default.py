@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from minisweagent import Environment, Model, __version__
 from minisweagent.exceptions import FormatError, InterruptAgentFlow, LimitsExceeded, TimeExceeded
 from minisweagent.models.utils.content_string import get_content_string
+from minisweagent.utils.files import write_text_atomically
 from minisweagent.utils.serialize import recursive_merge
 
 COMPACTION_SYSTEM_PROMPT = (
@@ -71,6 +72,12 @@ class AgentConfig(BaseModel):
     """Maximum number of steps the agent can take."""
     wall_time_limit_seconds: int = 0
     """Stop agent after this many seconds of wall-clock time. 0 means no limit."""
+    time_warnings: list[float] = []
+    """Tell the agent how much time is left when these fractions of ``wall_time_limit_seconds`` remain, e.g. ``[0.5, 0.2]``.
+
+    The last warning also asks the agent to save its work and finish."""
+    auto_compact_tokens: int = 0
+    """Summarize the conversation (as ``/compact`` does) once the context reaches this many tokens. 0 means never."""
     max_consecutive_format_errors: int = 3
     """Exit after this many format errors in a row (0 = no limit)."""
     output_path: Path | None = None
@@ -80,6 +87,13 @@ class AgentConfig(BaseModel):
 
     An explicitly set value wins; otherwise the ``MSWEA_NOTIFY_CHANNEL`` (or ``NOTIFY_CHANNEL``) environment
     variable is used as the default."""
+
+
+def reported_context_tokens(message: dict) -> int:
+    """Context size after ``message``, as reported by the provider (0 when it is not known)."""
+    response = (message.get("extra") or {}).get("response")
+    usage = (response.get("usage") if isinstance(response, dict) else None) or {}
+    return int(usage.get("total_tokens") or (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0))
 
 
 class DefaultAgent:
@@ -99,6 +113,8 @@ class DefaultAgent:
         self.n_calls = 0
         self.n_consecutive_format_errors = 0
         self._start_time = time.time()
+        self._time_warnings_given: set[float] = set()
+        self._compact_retry_tokens = 0
 
     def get_template_vars(self, **kwargs) -> dict:
         return recursive_merge(
@@ -206,6 +222,7 @@ class DefaultAgent:
                 self.model.format_message(role="system", content=self._render_template(self.config.system_template)),
                 self.model.format_message(role="user", content=self._render_template(self.config.instance_template)),
             )
+            self.save(self.config.output_path)  # so that a run stopped during its first step can be resumed
         while self.messages[-1].get("role") != "exit":
             try:
                 self.step()
@@ -257,10 +274,31 @@ class DefaultAgent:
         self.config.output_path = path
         return data
 
-    def resume(self, path: Path | None = None) -> dict:
-        """Load a saved trajectory and continue it from where it stopped."""
+    def resume(self, path: Path | None = None, message: str = "") -> dict:
+        """Load a saved trajectory and continue it from where it stopped.
+
+        With a ``message``, a finished run is reopened too and the model receives that message next.
+        """
         self.load(path)
+        if message:
+            self.continue_with(message)
         return self.run()
+
+    def continue_with(self, message: str) -> None:
+        """Give the model a new message, reopening the run if it was finished."""
+        if self.messages[-1].get("role") == "exit" and (result := self.messages[-1].get("extra", {}).get("submission")):
+            message = f"You finished with this result:\n\n{result.strip()}\n\nNew message from the user:\n\n{message}"
+        self._drop_exit_message()
+        self.add_messages(self.model.format_message(role="user", content=message))
+
+    def _drop_exit_message(self) -> None:
+        """Drop the trailing exit marker from a finished run so the conversation can continue.
+
+        The ``exit`` role is an internal marker and is rejected by the LM API, so it must never
+        be part of the history sent to the model.
+        """
+        if self.messages and self.messages[-1].get("role") == "exit":
+            self.messages.pop()
 
     def step(self) -> list[dict]:
         """Query the LM, execute actions."""
@@ -284,11 +322,43 @@ class DefaultAgent:
                     "extra": {"exit_status": "TimeExceeded", "submission": ""},
                 }
             )
+        self._prepare_query()
         self.n_calls += 1
         message = self.model.query(self.messages)
         self.cost += message.get("extra", {}).get("cost", 0.0)
         self.add_messages(message)
         return message
+
+    def _prepare_query(self) -> None:
+        """Runs before every model call. Extend it to add messages at a point where the history is complete."""
+        self._compact_if_long()
+        self._warn_about_time()
+
+    def _context_tokens_now(self) -> int:
+        return next((n for message in reversed(self.messages) if (n := reported_context_tokens(message))), 0)
+
+    def _compact_if_long(self) -> bool:
+        tokens = self._context_tokens_now()
+        if self.config.auto_compact_tokens <= 0 or tokens < max(
+            self.config.auto_compact_tokens, self._compact_retry_tokens
+        ):
+            return False
+        if self.compact() is None:  # the model gave no summary: do not ask again at every step
+            self._compact_retry_tokens = int(tokens * 1.1)
+            return False
+        return True
+
+    def _warn_about_time(self) -> None:
+        limit = self.config.wall_time_limit_seconds
+        left = limit - (time.time() - self._start_time)
+        due = {f for f in self.config.time_warnings if left <= f * limit} - self._time_warnings_given
+        if limit <= 0 or not due:
+            return
+        self._time_warnings_given |= due
+        text = f"Time check: about {f'{left / 60:.0f} minutes' if left >= 120 else f'{left:.0f} seconds'} are left for this task."
+        if min(due) == min(self.config.time_warnings):
+            text += " Save your results to files now, then finish the task."
+        self.add_messages(self.model.format_message(role="user", content=text))
 
     def execute_actions(self, message: dict) -> list[dict]:
         """Execute actions in message, add observation messages, return them."""
@@ -326,6 +396,5 @@ class DefaultAgent:
         """
         data = self.serialize(*extra_dicts)
         if path:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(data, indent=2))
+            write_text_atomically(path, json.dumps(data, indent=2))
         return data

@@ -123,6 +123,7 @@ agent:
     anything
     ```
   step_limit: 0
+  time_warnings: [0.5, 0.2]
   mode: confirm
 environment:
   env:

@@ -7,6 +7,7 @@ There are three modes:
 """
 
 import json
+import os
 import re
 import sys
 import time
@@ -18,10 +19,11 @@ from rich.console import Console
 from rich.markup import escape
 from rich.rule import Rule
 
-from minisweagent.agents.default import AgentConfig, DefaultAgent
+from minisweagent.agents.default import AgentConfig, DefaultAgent, reported_context_tokens
 from minisweagent.agents.utils.prompt_user import _multiline_prompt, prompt_session
 from minisweagent.exceptions import InterruptAgentFlow, LimitsExceeded, Submitted, TimeExceeded, UserInterruption
 from minisweagent.models.utils.content_string import get_content_string, get_reasoning_string
+from minisweagent.utils.files import write_text_atomically
 
 console = Console(highlight=False)
 
@@ -214,6 +216,11 @@ class InteractiveAgentConfig(AgentConfig):
     """Only display this many lines of every command output (0 = all). The model still sees all of it."""
     conversation_dir: Path | None = None
     """If set, save every conversation here and let `/resume` list them."""
+    control_dir: Path | None = None
+    """Folder through which another program can follow and steer this run.
+
+    The agent keeps `status.json` there, and before every model call it reads the messages in `inbox/*.txt`
+    (in the order of their names) and renames them to `*.read`."""
 
 
 class InteractiveAgent(DefaultAgent):
@@ -233,27 +240,69 @@ class InteractiveAgent(DefaultAgent):
     def run(self, task: str = "", **kwargs) -> dict:
         if not self.messages:  # fresh conversation: give it its own file so `/resume` can find it later
             self.conversation_path = self._new_conversation_path(task)
-        return super().run(task, **kwargs)
+        try:
+            return super().run(task, **kwargs)
+        finally:
+            exit_status = (self.messages[-1].get("extra") or {}).get("exit_status", "") if self.messages else ""
+            self._write_status("ended", exit_status=exit_status)
+
+    def _write_status(self, state: Literal["model", "command", "waiting", "ended"], **details) -> None:
+        """Tell the program behind `control_dir` what this agent is doing right now."""
+        if not self.config.control_dir:
+            return
+        last_reply = next((m for m in reversed(self.messages) if self._message_role(m) == "assistant"), {})
+        status = {
+            "state": state,
+            "since": time.time(),
+            "pid": os.getpid(),
+            "step": self.n_calls,
+            "elapsed_seconds": int(time.time() - self._start_time),
+            "context_tokens": self._context_tokens_now(),
+            "last_reply": get_content_string(last_reply, skip_tool_calls=True, include_reasoning=False).strip()[:1000],
+        }
+        write_text_atomically(self.config.control_dir / "status.json", json.dumps(status | details, indent=2))
+
+    def _unread_messages(self) -> list[Path]:
+        return sorted((self.config.control_dir / "inbox").glob("*.txt")) if self.config.control_dir else []
+
+    def _take_messages(self) -> str:
+        """The unread messages from `control_dir`, marked as read."""
+        paths = self._unread_messages()
+        texts = [path.read_text().strip() for path in paths]
+        for path in paths:
+            path.rename(path.with_suffix(".read"))
+        return "\n\n".join(texts)
+
+    def _prepare_query(self) -> None:
+        super()._prepare_query()
+        if text := self._take_messages():
+            self.add_messages(self.model.format_message(role="user", content=f"Message from the user:\n\n{text}"))
+        self._write_status("model", step=self.n_calls + 1)
+
+    def _compact_if_long(self) -> bool:
+        if compacted := super()._compact_if_long():
+            console.print("\n[bold green]Conversation compacted, it had grown too long[/bold green]")
+        return compacted
 
     def save(self, path: Path | None = None, *extra_dicts) -> dict:
         # Write the regular output file, but also keep a copy in the conversations directory.
         data = super().save(path, *extra_dicts)
         primary = Path(path or self.config.output_path) if (path or self.config.output_path) else None
-        if self.conversation_path and primary != self.conversation_path:
-            self.conversation_path.parent.mkdir(parents=True, exist_ok=True)
-            self.conversation_path.write_text(json.dumps(data, indent=2))
+        # Nothing to `/resume` before the first reply, only the system and task messages.
+        if self.conversation_path and primary != self.conversation_path and len(self.messages) > 2:
+            write_text_atomically(self.conversation_path, json.dumps(data, indent=2))
         return data
 
     def _interrupt(self, content: str, *, itype: str = "UserInterruption") -> NoReturn:
         raise UserInterruption({"role": "user", "content": content, "extra": {"interrupt_type": itype}})
 
     def add_messages(self, *messages: dict) -> list[dict]:
-        # Extend supermethod to print messages
-        for msg in messages:
-            if self.config.quiet and not self.messages:  # system prompt & instance template
-                continue
+        # Extend supermethod to print messages. Record them first: printing fails when the terminal is gone.
+        hidden = self.config.quiet and not self.messages  # system prompt & instance template
+        added = super().add_messages(*messages)
+        for msg in () if hidden else messages:
             self._print_message(msg)
-        return super().add_messages(*messages)
+        return added
 
     @staticmethod
     def _format_token_count(n: int) -> str:
@@ -294,10 +343,8 @@ class InteractiveAgent(DefaultAgent):
         and cheap). Falls back to counting the message history for providers that do not
         report usage. Returns ``None`` when neither is available.
         """
-        usage = (msg.get("extra") or {}).get("response", {}).get("usage") or {}
-        total = usage.get("total_tokens") or (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0)
-        if total:
-            return int(total)
+        if total := reported_context_tokens(msg):
+            return total
         try:
             import litellm
 
@@ -514,10 +561,17 @@ class InteractiveAgent(DefaultAgent):
         try:
             self._ask_confirmation_or_interrupt(commands)
             for action in actions:
+                self._write_status("command", command=action["command"][:2000])
                 try:
                     outputs.append(self.env.execute(action))
                 except Submitted as e:
-                    submitted = e
+                    if self._unread_messages():  # it arrived while the agent was finishing: the next query shows it
+                        note = "[Not submitted yet: a new message from the user follows]"
+                        outputs.append(
+                            {"output": f"{e.messages[0]['content']}\n{note}", "returncode": 0, "exception_info": ""}
+                        )
+                    else:
+                        submitted = e
                     break
         finally:
             # A command that finishes the task raises ``Submitted`` from the environment, and its
@@ -559,6 +613,8 @@ class InteractiveAgent(DefaultAgent):
         self.n_consecutive_format_errors = 0
         self.extra_template_vars = {"task": task}
         self._start_time = time.time()
+        self._time_warnings_given.clear()
+        self._compact_retry_tokens = 0
         self._awaiting_resume_message = False
         self.conversation_path = self._new_conversation_path(task)
         return self.add_messages(
@@ -632,15 +688,6 @@ class InteractiveAgent(DefaultAgent):
             self._interrupt(f"The user added a new task: {user_input}", itype="UserNewTask")
         return None
 
-    def _drop_exit_message(self) -> None:
-        """Drop the trailing exit marker from a finished run so the conversation can continue.
-
-        The ``exit`` role is an internal marker and is rejected by the LM API, so it must never
-        be part of the history sent to the model.
-        """
-        if self.messages and self.messages[-1].get("role") == "exit":
-            self.messages.pop()
-
     def _should_ask_confirmation(self, action: str) -> bool:
         return self.config.mode == "confirm" and not any(re.match(r, action) for r in self.config.whitelist_actions)
 
@@ -699,6 +746,7 @@ class InteractiveAgent(DefaultAgent):
 
     def _prompt_and_handle_slash_commands(self, prompt: str, *, _multiline: bool = False) -> str:
         """Prompts the user, takes care of /h (followed by requery) and sets the mode. Returns the user input."""
+        self._write_status("waiting")
         console.print(prompt, end="")
         if _multiline:
             return _multiline_prompt()

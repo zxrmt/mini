@@ -1,6 +1,6 @@
 ---
 name: mini-subagent
-description: Spawn, message, monitor and stop mini-SWE-agent subagents through Bash. Replaces the built-in Agent tool - use it whenever you would delegate work to a subagent (parallel work, broad codebase exploration, side tasks) or when the user asks for a subagent or for mini.
+description: Spawn, message, monitor and stop mini subagents through Bash. Replaces the built-in Agent tool - use it whenever you would delegate work to a subagent (parallel work, broad codebase exploration, side tasks) or when the user asks for a subagent or for mini.
 ---
 
 # mini subagents

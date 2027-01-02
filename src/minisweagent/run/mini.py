@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
-"""Run mini-SWE-agent in your local environment. This is the default executable `mini`."""
-# Read this first: https://mini-swe-agent.com/latest/usage/mini/  (usage)
+"""Run mini in your local environment. This is the default executable `mini`."""
+# Read this first: https://github.com/zxrmt/mini/blob/main/docs/usage/mini.md  (usage)
 
 import json
 import os
@@ -29,10 +29,10 @@ DEFAULT_OUTPUT_FILE = global_config_dir / "last_mini_run.traj.json"
 DEFAULT_CONVERSATIONS_DIR = global_config_dir / "conversations"
 
 
-_HELP_TEXT = """Run mini-SWE-agent in your local environment.
+_HELP_TEXT = """Run mini in your local environment.
 
 [not dim]
-More information about the usage: [bold green]https://mini-swe-agent.com/latest/usage/mini/[/bold green]
+More information about the usage: [bold green]https://github.com/zxrmt/mini/blob/main/docs/usage/mini.md[/bold green]
 [/not dim]
 """
 
@@ -255,7 +255,7 @@ def main(
             raise typer.BadParameter(f"Cannot resume: trajectory file not found: {resume_file}")
         resume_data = json.loads(resume_file.read_text())
         if not isinstance(resume_data, dict) or "messages" not in resume_data:
-            raise typer.BadParameter(f"Cannot resume: not a saved mini-swe-agent trajectory: {resume_file}")
+            raise typer.BadParameter(f"Cannot resume: not a saved mini trajectory: {resume_file}")
         saved_config = (resume_data.get("info") or {}).get("config") or {}
         # Restore the model/environment/agent used by the run we resume, letting explicit CLI options win.
         config = recursive_merge(

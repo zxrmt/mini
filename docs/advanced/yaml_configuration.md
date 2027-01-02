@@ -30,7 +30,7 @@ Different agent classes might have slightly different configuration options.
 You can find the full list of options in the [API reference](../reference/agents/default.md).
 
 To use a different agent class, you can set the `agent_class` key to the name of the agent class you want to use
-or even to an import path (to use your own custom agent class even if it is not yet part of the mini-SWE-agent package).
+or even to an import path (to use your own custom agent class even if it is not yet part of the mini package).
 
 ### Prompt templates
 
@@ -89,7 +89,7 @@ Make sure to use the appropriate model class and matching configuration.
 
 ### Custom Action Parsing from Text
 
-mini-SWE-agent can parse actions from markdown code blocks (` ```mswea_bash_command ... ``` `) or from tool calls.
+mini can parse actions from markdown code blocks (` ```mswea_bash_command ... ``` `) or from tool calls.
 You can customize this behavior by setting the `action_regex` field to support different formats like XML.
 
 !!! warning "Important"

@@ -22,7 +22,7 @@ from minisweagent.exceptions import Submitted
 from minisweagent.run.benchmarks.programbench import copy_submission, main
 
 # Lightweight image used for the real-docker tests. Already cached on machines
-# that run mini-swe-agent's docker test suite (see tests/environments/test_docker.py).
+# that run mini's docker test suite (see tests/environments/test_docker.py).
 _TEST_IMAGE = "python:3.11"
 
 

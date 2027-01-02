@@ -18,7 +18,7 @@ import pytest
 # exactly what ``/resume`` then shows. ``global_config_dir`` is resolved once at
 # import time, so this has to run before ``minisweagent`` is imported (and before
 # pytest collects the test modules).
-_TEST_GLOBAL_CONFIG_DIR = tempfile.mkdtemp(prefix="mini-swe-agent-test-config-")
+_TEST_GLOBAL_CONFIG_DIR = tempfile.mkdtemp(prefix="mini-test-config-")
 os.environ.setdefault("MSWEA_GLOBAL_CONFIG_DIR", _TEST_GLOBAL_CONFIG_DIR)
 atexit.register(shutil.rmtree, _TEST_GLOBAL_CONFIG_DIR, ignore_errors=True)
 

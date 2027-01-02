@@ -1,4 +1,4 @@
-"""Environment implementations for mini-SWE-agent."""
+"""Environment implementations for mini."""
 
 import copy
 import importlib

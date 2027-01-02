@@ -57,7 +57,7 @@ class LitellmModelConfig(BaseModel):
     reasoning_effort: str | None = None
     """Reasoning effort to request from the model (e.g. `"low"`, `"medium"`, `"high"`). Shortcut for `model_kwargs["reasoning_effort"]`; an explicit `model_kwargs` entry takes precedence."""
     litellm_model_registry: Path | str | None = os.getenv("LITELLM_MODEL_REGISTRY_PATH")
-    """Model registry for cost tracking and model metadata. See the local model guide (https://mini-swe-agent.com/latest/models/local_models/) for more details."""
+    """Model registry for cost tracking and model metadata. See the local model guide (https://github.com/zxrmt/mini/blob/main/docs/models/local_models.md) for more details."""
     set_cache_control: Literal["default_end"] | None = None
     """Set explicit cache control markers, for example for Anthropic models"""
     cost_tracking: Literal["default", "ignore_errors"] = os.getenv("MSWEA_COST_TRACKING", "default")
@@ -244,7 +244,7 @@ class LitellmModel:
                     "globally with export MSWEA_COST_TRACKING='ignore_errors'. "
                     "Alternatively check the 'Cost tracking' section in the documentation at "
                     "https://klieret.short.gy/mini-local-models. "
-                    " Still stuck? Please open a github issue at https://github.com/SWE-agent/mini-swe-agent/issues/new/choose!"
+                    " Still stuck? Please open a github issue at https://github.com/zxrmt/mini/issues!"
                 )
                 logger.critical(msg)
                 raise RuntimeError(msg) from e

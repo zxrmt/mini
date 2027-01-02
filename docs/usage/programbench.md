@@ -85,7 +85,7 @@ docker troubleshooting, singularity backend) apply equally to ProgramBench.
 
 ??? note "Default config"
 
-    - [Read on GitHub](https://github.com/swe-agent/mini-swe-agent/blob/main/src/minisweagent/config/benchmarks/programbench.yaml)
+    - [Read on GitHub](https://github.com/zxrmt/mini/blob/main/src/minisweagent/config/benchmarks/programbench.yaml)
 
     ```yaml
     --8<-- "src/minisweagent/config/benchmarks/programbench.yaml"
@@ -93,7 +93,7 @@ docker troubleshooting, singularity backend) apply equally to ProgramBench.
 
 ??? note "`programbench.py` run script"
 
-    - [Read on GitHub](https://github.com/swe-agent/mini-swe-agent/blob/main/src/minisweagent/run/benchmarks/programbench.py)
+    - [Read on GitHub](https://github.com/zxrmt/mini/blob/main/src/minisweagent/run/benchmarks/programbench.py)
     - [API reference](../reference/run/programbench.md)
 
     ```python

@@ -1,5 +1,4 @@
-site_name: mini-SWE-agent documentation
-site_url: https://mini-swe-agent.com
+site_name: mini documentation
 theme:
   name: material
   icon:
@@ -118,8 +117,6 @@ nav:
       - "SWE-bench (batch)": "reference/run/swebench.md"
       - "SWE-bench (single)": "reference/run/swebench_single.md"
       - "ProgramBench": "reference/run/programbench.md"
-  - Blog: https://www.swebench.com/blog.html
-  - Leaderboard: https://swebench.com
 plugins:
   - redirects:
       redirect_maps:
@@ -153,8 +150,8 @@ plugins:
               - "!^_"
               - "!^model_config"
               - "!^model_post_init"
-repo_url: https://github.com/SWE-agent/mini-SWE-agent
-repo_name: SWE-agent/mini-SWE-agent
+repo_url: https://github.com/zxrmt/mini
+repo_name: zxrmt/mini
 edit_uri: edit/main/docs/
 extra_javascript:
   - assets/js/sh-annotation.js
@@ -170,6 +167,3 @@ extra_css:
 extra:
   version:
     provider: mike
-  analytics:
-    provider: google
-    property: G-SG2NC1GDRD

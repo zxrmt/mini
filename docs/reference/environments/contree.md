@@ -2,7 +2,7 @@
 
 !!! note "ConTree Environment class"
 
-    - [Read on GitHub](https://github.com/swe-agent/mini-swe-agent/blob/main/src/minisweagent/environments/extra/contree.py)
+    - [Read on GitHub](https://github.com/zxrmt/mini/blob/main/src/minisweagent/environments/extra/contree.py)
     - Requires [ConTree](https://contree.dev) token
 
     ??? note "Full source code"
@@ -19,7 +19,7 @@ This environment executes commands in [ConTree](https://contree.dev) sandboxes u
 
 1. Install the dependencies:
    ```bash
-   pip install "mini-swe-agent[contree]"
+   pip install "mini[contree] @ git+https://github.com/zxrmt/mini"
    ```
 
 2. Set up ConTree token and base_url:
@@ -30,7 +30,7 @@ This environment executes commands in [ConTree](https://contree.dev) sandboxes u
 
 ## Usage
 
-Run mini-swe-agent like with any other environment:
+Run mini like with any other environment:
 ```
 mini-extra swebench \
     --subset verified \

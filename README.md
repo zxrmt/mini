@@ -38,8 +38,7 @@ mini
 
 The first start asks for a provider, a model, a reasoning effort and an API key. Then type your task.
 
-> [!WARNING]
-> mini runs commands on your computer **without asking first**. Use `mini --no-yolo` to confirm each command, or run it in a [sandbox](#sandboxes).
+> **Warning:** mini runs commands on your computer **without asking first**. Use `mini --no-yolo` to confirm each command, or run it in a [sandbox](#sandboxes).
 
 More ways to start:
 

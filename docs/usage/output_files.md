@@ -2,7 +2,7 @@
 
 !!! abstract "Overview"
 
-    mini-SWE-agent saves run results in JSON format. This page documents the structure of these output files.
+    mini saves run results in JSON format. This page documents the structure of these output files.
 
 ## Trajectory files (`.traj.json`)
 
@@ -33,7 +33,7 @@ Trajectory files contain the full history of an agent run, including all message
       "environment": { ... },  // environment configuration
       "environment_type": "minisweagent.environments.local.LocalEnvironment"
     },
-    "mini_version": "2.0.0",  // version of mini-SWE-agent used
+    "mini_version": "2.0.0",  // version of mini used
     "exit_status": "Submitted",  // final status (Submitted, LimitsExceeded, etc.)
     "submission": "..."  // final output/patch submitted by the agent (if any)
   },
@@ -48,7 +48,7 @@ Trajectory files contain the full history of an agent run, including all message
 ```
 
 
-Messages follow the [OpenAI chat format](https://platform.openai.com/docs/api-reference/chat) with an additional `extra` field for mini-SWE-agent metadata. Models may add other fields to messages (e.g., `tool_calls`, `reasoning_content`).
+Messages follow the [OpenAI chat format](https://platform.openai.com/docs/api-reference/chat) with an additional `extra` field for mini metadata. Models may add other fields to messages (e.g., `tool_calls`, `reasoning_content`).
 
 !!! note "Toolcall models"
     When using toolcall-based models (e.g., `LitellmToolcallModel`), the roles differ slightly: assistant messages include `tool_calls` instead of content, and observation messages use `role: "tool"` with a `tool_call_id` field.

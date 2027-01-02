@@ -1,4 +1,4 @@
-"""Run mini-SWE-agent on ProgramBench instances in batch mode."""
+"""Run mini on ProgramBench instances in batch mode."""
 
 import concurrent.futures
 import copy
@@ -18,7 +18,7 @@ from minisweagent.run.benchmarks.utils.common import ProgressTrackingAgent
 from minisweagent.utils.log import add_file_handler, logger
 from minisweagent.utils.serialize import UNSET, recursive_merge
 
-_HELP_TEXT = """Run mini-SWE-agent on ProgramBench instances.
+_HELP_TEXT = """Run mini on ProgramBench instances.
 
 Requires [bold green]programbench[/bold green] to be installed ([bold]pip install programbench[/bold]).
 Output is compatible with [bold green]programbench eval[/bold green].

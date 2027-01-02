@@ -2,4 +2,4 @@
 
 ## Reporting a Vulnerability
 
-Please contact Kilian Lieret (kl5675@princeton.edu), John Yang (johnby@stanford.edu), Carlos E. Jimenez (carlosej@princeton.edu), and Ofir Press (ofirp@princeton.edu).
+Please open an [issue](https://github.com/zxrmt/mini/issues) that asks for a private contact. Do not include any details of the vulnerability in it.

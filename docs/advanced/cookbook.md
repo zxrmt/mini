@@ -11,16 +11,16 @@
     Make sure to follow the dev setup instructions in [quickstart.md](../quickstart.md).
 
 We provide several different entry points to the agent,
-for example [hello world](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/run/hello_world.py),
-or the [default when calling `mini`](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/run/mini.py).
+for example [hello world](https://github.com/zxrmt/mini/blob/main/src/minisweagent/run/hello_world.py),
+or the [default when calling `mini`](https://github.com/zxrmt/mini/blob/main/src/minisweagent/run/mini.py).
 
 Want to cook up your custom version and the config is not enough?
 Just follow the recipe below:
 
-1. What's the control flow you need? Pick an [agent class](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/agents) (e.g., [simplest example](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/agents/default.py), [with human in the loop](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/agents/interactive.py))
-2. How should actions be executed? Pick an [environment class](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/environments) (e.g., [local](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/environments/local.py), or [docker](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/environments/docker.py))
-3. How is the LM queried? Pick a [model class](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/models) (e.g., [litellm](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/models/litellm_model.py))
-4. How to invoke the agent? Bind them all together in a [run script](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/run), possibly reading from a [config](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/config) (e.g., [hello world](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/run/hello_world.py), or [`mini` entry point](https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/run/mini.py))
+1. What's the control flow you need? Pick an [agent class](https://github.com/zxrmt/mini/blob/main/src/minisweagent/agents) (e.g., [simplest example](https://github.com/zxrmt/mini/blob/main/src/minisweagent/agents/default.py), [with human in the loop](https://github.com/zxrmt/mini/blob/main/src/minisweagent/agents/interactive.py))
+2. How should actions be executed? Pick an [environment class](https://github.com/zxrmt/mini/blob/main/src/minisweagent/environments) (e.g., [local](https://github.com/zxrmt/mini/blob/main/src/minisweagent/environments/local.py), or [docker](https://github.com/zxrmt/mini/blob/main/src/minisweagent/environments/docker.py))
+3. How is the LM queried? Pick a [model class](https://github.com/zxrmt/mini/blob/main/src/minisweagent/models) (e.g., [litellm](https://github.com/zxrmt/mini/blob/main/src/minisweagent/models/litellm_model.py))
+4. How to invoke the agent? Bind them all together in a [run script](https://github.com/zxrmt/mini/blob/main/src/minisweagent/run), possibly reading from a [config](https://github.com/zxrmt/mini/blob/main/src/minisweagent/config) (e.g., [hello world](https://github.com/zxrmt/mini/blob/main/src/minisweagent/run/hello_world.py), or [`mini` entry point](https://github.com/zxrmt/mini/blob/main/src/minisweagent/run/mini.py))
 
 We aim to keep all of these components very simple, but offer lots of choice between them -- enough to cover a broad range of
 things that you might want to do.
@@ -286,9 +286,9 @@ An agent that validates actions before execution (also an example of how to use 
     )
     ```
 
-### Running mini-swe-agent on Ray
+### Running mini on Ray
 
 [This blog post](https://www.anyscale.com/blog/massively-parallel-agentic-simulations-with-ray)
-describes how to parallelize mini-swe-agent runs with Ray.
+describes how to parallelize mini runs with Ray.
 
 {% include-markdown "_footer.md" %}

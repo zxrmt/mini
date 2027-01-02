@@ -7,7 +7,7 @@
         Use pip to install `mini` in your current environment:
 
         ```bash
-        pip install mini-swe-agent
+        pip install git+https://github.com/zxrmt/mini
         ```
 
         And try our command line interface
@@ -25,14 +25,14 @@
         Quickly install + run:
 
         ```bash
-        uvx mini-swe-agent  # CLI
-        uvx --from mini-swe-agent mini-extra  # extra utilities
+        uvx --from git+https://github.com/zxrmt/mini mini  # CLI
+        uvx --from git+https://github.com/zxrmt/mini mini-extra  # extra utilities
         ```
 
         Permanently install
 
         ```bash
-        uv tool install mini-swe-agent
+        uv tool install git+https://github.com/zxrmt/mini
         # then
         mini  # CLI
         mini-extra  # extra utilities
@@ -47,15 +47,15 @@
 
         ```bash
         # CLI
-        pipx run mini-swe-agent
+        pipx run --spec git+https://github.com/zxrmt/mini mini
         # Extra utilities
-        pipx run --spec mini-swe-agent mini-extra
+        pipx run --spec git+https://github.com/zxrmt/mini mini-extra
         ```
 
         or for a persistent installation (recommended):
 
         ```bash
-        pipx install mini-swe-agent
+        pipx install git+https://github.com/zxrmt/mini
         # then
         mini  # CLI
         mini-extra  # extra utilities
@@ -68,8 +68,8 @@
         For development or if you want to customize the agent:
 
         ```bash
-        git clone https://github.com/SWE-agent/mini-swe-agent.git
-        cd mini-swe-agent
+        git clone https://github.com/zxrmt/mini
+        cd mini
         pip install -e .
         ```
 
@@ -80,7 +80,7 @@
         mini-extra  # extra utilities
         ```
 
-        Or pick a [run script](https://github.com/SWE-agent/mini-swe-agent/tree/main/src/minisweagent/run):
+        Or pick a [run script](https://github.com/zxrmt/mini/tree/main/src/minisweagent/run):
 
         ```bash
         python src/minisweagent/run/hello_world.py
@@ -103,15 +103,11 @@
 
 !!! note "Changelog"
 
-    Please see the [github release notes](https://github.com/SWE-agent/mini-swe-agent/releases) for recent changes.
-
-!!! info "Upgrading to v2?"
-
-    Check out our [v2 migration guide](advanced/v2_migration.md) for all the changes and how to update your code.
+    Please see the [commit history](https://github.com/zxrmt/mini/commits/main) for recent changes.
 
 !!! example "Example Prompts"
 
-    Try mini-SWE-agent with these example prompts:
+    Try mini with these example prompts:
 
     - Implement a Sudoku solver in python in the `sudoku` folder. Make sure the codebase is modular and well tested with pytest.
     - Please run pytest on the current project, discover failing unittests and help me fix them. Always make sure to test the final solution.
@@ -131,4 +127,4 @@
 
     We recommend using `anthropic/claude-opus-4-6-20260205` for most tasks.
     For openai models, we recommend using `openai/gpt-5.4` or `openai/gpt-5.4-mini`.
-    You can check scores of different models at our [SWE-bench (bash-only)](https://swebench.com) leaderboard.
+    You can check scores of different models on the [SWE-bench (bash-only)](https://swebench.com) leaderboard.

@@ -1,5 +1,5 @@
-"""Run mini-SWE-agent as a subagent of another agent (e.g. Claude Code): task on stdin, final answer on stdout."""
-# Read this first: https://mini-swe-agent.com/latest/usage/claude_code/  (usage)
+"""Run mini as a subagent of another agent (e.g. Claude Code): task on stdin, final answer on stdout."""
+# Read this first: https://github.com/zxrmt/mini/blob/main/docs/usage/claude_code.md  (usage)
 
 import contextlib
 import json

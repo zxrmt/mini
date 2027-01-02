@@ -146,12 +146,12 @@ PROVIDERS = [
     Provider("Custom (Anthropic-compatible)", [], "ANTHROPIC_API_KEY", "", ANTHROPIC_BASE_KEYS),
 ]
 
-_INTRO = f"""[bold]Let's set up mini-swe-agent.[/bold]
+_INTRO = f"""[bold]Let's set up mini.[/bold]
 
 Your answers are written to [bold green]{global_config_file}[/bold green], so you don't have to edit that file yourself.
 Press [bold green]Enter[/bold green] to accept the suggested answer shown in brackets.
 
-Find the best model on the leaderboard at https://swebench.com/, more information at https://mini-swe-agent.com/latest/quickstart/
+Find the best model on the leaderboard at https://swebench.com/, more information at https://github.com/zxrmt/mini/blob/main/docs/quickstart.md
 """
 
 

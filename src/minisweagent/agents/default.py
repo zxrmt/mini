@@ -1,4 +1,4 @@
-"""Basic agent class. See https://mini-swe-agent.com/latest/advanced/control_flow/ for visual explanation
+"""Basic agent class. See https://github.com/zxrmt/mini/blob/main/docs/advanced/control_flow.md for visual explanation
 or https://minimal-agent.com for a tutorial on the basic building principles.
 """
 

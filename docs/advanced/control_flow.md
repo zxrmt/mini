@@ -49,7 +49,7 @@ And here is the code that implements it:
 
 ??? note "Default agent class"
 
-    - [Read on GitHub](https://github.com/swe-agent/mini-swe-agent/blob/main/src/minisweagent/agents/default.py)
+    - [Read on GitHub](https://github.com/zxrmt/mini/blob/main/src/minisweagent/agents/default.py)
     - [API reference](../reference/agents/default.md)
 
     ```python

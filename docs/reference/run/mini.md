@@ -2,7 +2,7 @@
 
 !!! note "Mini run script"
 
-    - [Read on GitHub](https://github.com/swe-agent/mini-swe-agent/blob/main/src/minisweagent/run/mini.py)
+    - [Read on GitHub](https://github.com/zxrmt/mini/blob/main/src/minisweagent/run/mini.py)
 
     ??? note "Full source code"
 

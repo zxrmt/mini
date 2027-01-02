@@ -1,228 +1,198 @@
-<div align="center">
-<a href="https://mini-swe-agent.com/latest/"><img src="https://github.com/SWE-agent/mini-swe-agent/raw/main/docs/assets/mini-swe-agent-banner.svg" alt="mini banner" style="height: 7em"/></a>
-</div>
+# mini
 
-# mini — the minimal AI software engineering agent
-
-`mini` is a tiny, hackable AI agent that gets real work done on a computer the same way you do: by running shell commands and editing files.
-
-The whole idea is to keep the *scaffold* minimal and let the language model do the heavy lifting. There are no tool schemas, no stateful shell session and no framework to learn — just a linear loop between the model and bash.
-
-- **Minimal** — roughly 100 lines of Python for the agent loop, plus a few small modules for the environment, the model and the CLI, with very few dependencies beyond the model client.
-- **Bash-only** — the agent needs nothing but a shell. It does not depend on the tool-calling API of the model, so it works with essentially any chat model.
-- **Model agnostic** — multiple interchangeable model backends (Litellm, OpenRouter, Portkey, Requesty), including OpenAI-compatible, Anthropic and Ollama endpoints, as well as the Responses API.
-- **Runs anywhere** — execute in your local shell, or sandboxed in Docker/Podman, Singularity/Apptainer, bubblewrap, SWE-ReX (Docker/Modal) or Contree.
-- **Interactive by default** — a terminal chat loop with confirm / yolo / human modes, live streamed output, conversation history, resume and compaction.
-- **Practical** — an onboarding config wizard, cost tracking, reasoning-effort control, completion notifications and saved trajectories.
-
-## How it works
-
-`mini` runs the simplest possible agentic loop:
-
-1. The model is shown the task and the entire message history.
-2. It replies with a short piece of reasoning and **exactly one bash command**.
-3. The command runs in the configured environment; its output is appended to the history as an observation.
-4. Steps 1–3 repeat until the agent submits its final answer.
-
-Every step simply appends a message, so the trajectory *is* the message history — easy to read, debug, replay and fine-tune.
-
-## Features
-
-- **Three interaction modes**
-  - `human` — commands you type are executed immediately.
-  - `confirm` — commands proposed by the model are confirmed by you before they run (unless whitelisted).
-  - `yolo` — model-proposed commands run immediately.
-- **Slash commands** in the interactive session: `/h` help, `/new` start a fresh conversation, `/resume` continue a saved one, `/compact` summarize the history to shrink the context, `/setup` reconfigure provider/model/key, and `/y` `/c` `/u` to switch modes.
-- **Live streaming** of the model's reasoning and answer, with time-to-first-token and output speed shown for each step.
-- **Persistent conversations** — runs are saved to a trajectory file and (optionally) a conversations directory, so interrupted work can be resumed.
-- **Compaction** — collapse a long conversation into a model-written summary while keeping the system and task messages.
-- **Setup wizard** — `/setup` (or `mini-extra config setup`) walks you through provider, model, reasoning effort and API key and writes them to your global config.
-- **Model controls** — reasoning effort, drop-params compatibility, retries, multimodal content and provider-specific tweaks.
-- **Cost tracking** and an optional global call limit (`MSWEA_GLOBAL_CALL_LIMIT`).
-- **Notifications** — ring the terminal bell when a task completes (`--notify-channel terminal_bell`).
-
-## Architecture
-
-The project favors polymorphism: every core component is a small protocol with interchangeable implementations.
-
-```
-minisweagent/
-├── __init__.py      # Version, global config paths and the core protocols
-├── agents/          # Agent control flow (default) + human-in-the-loop (interactive)
-├── environments/    # Where actions run (local, docker, singularity, ...)
-├── models/          # Language-model interfaces (litellm, openrouter, portkey, ...)
-├── config/          # Built-in YAML configuration
-└── run/             # Entry points: the `mini` CLI, example scripts and utilities
-```
-
-A *run script* wires together one **agent**, one **environment** and one **model**:
-
-```python
-agent = DefaultAgent(
-    LitellmModel(model_name="openai/gpt-5"),
-    LocalEnvironment(),
-)
-agent.run("Write a sudoku game")
-```
-
-## Installation
-
-**Option 1 — run without installing (isolated environment):**
+**A small AI coding agent for your terminal.** Give it a task, and it works the way you do: it runs shell commands, reads the output, and edits files until the task is done.
 
 ```bash
-pip install uv && uvx mini-swe-agent
-# or
-pip install pipx && pipx ensurepath && pipx run mini-swe-agent
+mini -t "Find out why the tests in tests/api fail and fix it"
 ```
 
-**Option 2 — install the CLI and Python bindings:**
+- **Simple:** one loop between a language model and bash. The model's only tool is the shell.
+- **Your choice of model:** Anthropic, OpenAI, Gemini, OpenRouter, Kimi, DeepSeek, GLM, MiniMax, StepFun, Ollama and more, or any OpenAI- or Anthropic-compatible endpoint.
+- **Made for long work:** live output, saved conversations, resume, and compaction when the context gets long.
+- **Works with other agents:** Claude Code can use mini as its subagent, and any program can follow and steer a run.
+- **Easy to change:** agents, models and environments are small classes that you can swap.
+
+## Install
+
+mini needs Python 3.10 or newer.
 
 ```bash
-pip install mini-swe-agent
-mini   # start the CLI
+pip install git+https://github.com/zxrmt/mini
 ```
 
-**Option 3 — install from source:**
+If your system does not allow `pip install` outside a virtual environment, use `pipx install` with the same address.
+
+Or install it from a clone, so that your changes to the code apply right away:
 
 ```bash
-git clone https://github.com/SWE-agent/mini-swe-agent.git
-cd mini-swe-agent
+git clone https://github.com/zxrmt/mini
+cd mini
 pip install -e .
+```
+
+## Get started
+
+```bash
 mini
 ```
 
-Optional extras:
+The first start asks for a provider, a model, a reasoning effort and an API key. Then type your task.
+
+> [!WARNING]
+> mini runs commands on your computer **without asking first**. Use `mini --no-yolo` to confirm each command, or run it in a [sandbox](#sandboxes).
+
+More ways to start:
 
 ```bash
-pip install "mini-swe-agent[modal]"    # Modal + boto3
-pip install "mini-swe-agent[contree]"  # Contree sandbox
-pip install "mini-swe-agent[dev]"      # tests, linting, docs
+mini -t "Explain what this repository does"   # do one task, then exit
+mini -m openai/gpt-5.4 -t "..."               # use another model for this run
+mini --resume                                 # continue the last run if it was interrupted
+mini --resume -t "Now add a test for it"      # continue the last run with a new message
 ```
 
-## Quickstart
+## In a session
 
-Set up a model and API key once, then start the agent:
+Press `Ctrl+C` at any time to interrupt the agent and type a message or a command:
 
-```bash
-mini   # launch the interactive agent; it prompts for anything that is missing
-```
-
-The first run walks you through configuration and stores it in
-`~/.config/mini-swe-agent/.env`. You can reconfigure at any time with the in-session
-`/setup` command or with `mini-extra config setup`.
-
-Give it a task directly:
-
-```bash
-mini -t "Find and fix the bug in src/foo.py"
-mini -m openai/gpt-5 -t "Explain what this repository does"
-mini -t "Write a sudoku game in Python" -c mini.yaml
-```
-
-## The `mini` CLI
-
-```bash
-mini [options] [resume_path]
-```
-
-Common options:
-
-| Option | Description |
+| Command | What it does |
 | --- | --- |
-| `-t`, `--task` | Task / problem statement. If omitted, `mini` prompts for it. |
-| `-m`, `--model` | Model to use (defaults to `MSWEA_MODEL_NAME`). |
-| `-c`, `--config` | Config files, names or `key=value` overrides (merged). |
-| `-o`, `--output` | Where to save the trajectory (default: `last_mini_run.traj.json`). |
-| `-y`, `--yolo` / `--no-yolo` | Run without confirmation. |
-| `-q`, `--quiet` / `--no-quiet` | Hide the system prompt and observation metadata. |
-| `-r`, `--resume` | Continue the run saved at the output path. |
-| `--reasoning-effort` | `low`, `medium`, `high`, ... |
-| `--tokens` | API key that replaces `ANTHROPIC_API_KEY` in the global config for this run. |
-| `--exit-immediately` | Do not ask for confirmation when the model finishes. |
-| `--agent-class` / `--model-class` / `--environment-class` | Pick alternative implementations. |
-| `--notify-channel` | `terminal_bell` or `none`. |
+| `/help` | Show all commands |
+| `/new` | Start a new conversation |
+| `/resume` | List saved conversations and continue one |
+| `/compact` | Summarize the conversation to free up context |
+| `/model` | Switch the model |
+| `/effort` | Change the reasoning effort |
+| `/setup` | Change the provider, model, reasoning effort or API key |
+| `/m` | Write a message with several lines |
+| `/y` | **yolo** mode: run the model's commands right away (default) |
+| `/c` | **confirm** mode: ask before each command |
+| `/u` | **human** mode: you type the commands yourself |
 
-A second entry point, `mini-extra`, bundles the auxiliary commands:
+If [`fzf`](https://github.com/junegunn/fzf) is installed, the provider and model lists open in a fuzzy finder.
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `-t`, `--task` | The task. Without it, mini asks for one. |
+| `-m`, `--model` | The model to use |
+| `--reasoning-effort` | For example `low`, `medium` or `high` |
+| `-y`, `--yolo` / `--no-yolo` | Run commands right away (default), or confirm each one |
+| `-r`, `--resume` | Continue a saved run |
+| `-o`, `--output` | Where to save the run |
+| `-c`, `--config` | Config files or `key=value` settings, see [Configuration](#configuration) |
+| `--time-limit` | Stop after this many seconds |
+| `--control-dir` | Folder through which another program can follow and steer the run |
+| `--environment-class` | Where commands run, see [Sandboxes](#sandboxes) |
+
+`mini --help` lists all of them. More details: [docs/usage/mini.md](docs/usage/mini.md).
+
+## Use mini from Claude Code
+
+`mini-extra subagent` reads a task from stdin and prints only the final answer, so another agent can delegate work to mini:
 
 ```bash
-mini-extra config setup   # onboarding / edit the global config
-mini-extra inspect        # browse saved trajectories
+echo "Where is the step limit enforced? Do not change any files." | mini-extra subagent
+echo "And where is it tested?" | mini-extra subagent -r <agent_id>   # follow-up
 ```
 
-## Python bindings
+This repository includes a Claude Code skill that uses it in place of the built-in subagents. Start `claude` here and ask it to use subagents. To set it up in other projects, see [docs/usage/claude_code.md](docs/usage/claude_code.md).
 
-Everything the CLI does is available as a small library. Compose an agent from a model
-and an environment, then run it:
+## Follow and steer a run
 
-```python
-from minisweagent.agents.default import DefaultAgent
-from minisweagent.environments.local import LocalEnvironment
-from minisweagent.models.litellm_model import LitellmModel
+With `--control-dir DIR`, other programs can work with a running mini:
 
-agent = DefaultAgent(
-    LitellmModel(model_name="openai/gpt-5"),
-    LocalEnvironment(),
-)
-agent.run("Write a sudoku game")
+- `DIR/status.json` shows what the agent is doing, its current step and its context size.
+- Text files that you put in `DIR/inbox/` (`*.txt`) are given to the model as messages before its next step.
+
+## Sandboxes
+
+By default, commands run directly on your computer. `--environment-class` runs them somewhere else:
+
+| Name | Runs commands in |
+| --- | --- |
+| `local` | Your shell (default) |
+| `docker` | A Docker container, or Podman with `MSWEA_DOCKER_EXECUTABLE=podman` |
+| `singularity` | A Singularity or Apptainer container |
+| `bubblewrap` | A bubblewrap sandbox (Linux) |
+| `swerex_docker`, `swerex_modal` | Docker or Modal through SWE-ReX |
+| `contree` | A Contree sandbox |
+
+A container does not see your files unless you mount them:
+
+```bash
+mini --environment-class docker -c mini.yaml -c environment.image=python:3.12 \
+  -c environment.run_args='["--rm", "-v", "'"$PWD"':/work"]' -c environment.cwd=/work
 ```
 
-See `src/minisweagent/run/hello_world.py` for the minimal working example.
+To keep `local` but block some paths, list them in `MSWEA_DISABLE_AGENT_ACCESS`, separated by colons. Commands that mention these paths are refused. This prevents accidents, but it is not a real sandbox.
 
 ## Configuration
 
-Global settings (API keys, default model and other `MSWEA_*` options) live in an `.env`
-file. By default it is read from `~/.config/mini-swe-agent/.env`; override the directory
-with `MSWEA_GLOBAL_CONFIG_DIR`.
-
-Common variables:
+**Your settings** (API keys and defaults) are in `~/.config/mini-swe-agent/.env`. `/setup` or `mini-extra config setup` writes this file for you.
 
 | Variable | Purpose |
 | --- | --- |
-| `MSWEA_MODEL_NAME` | Default model name. |
-| `MSWEA_REASONING_EFFORT` | Default reasoning effort. |
-| `MSWEA_GLOBAL_CONFIG_DIR` | Where the global `.env` lives. |
-| `MSWEA_NOTIFY_CHANNEL` | Completion alert (`terminal_bell` / `none`). |
-| `MSWEA_COST_TRACKING` | Cost-tracking behaviour. |
-| `MSWEA_GLOBAL_CALL_LIMIT` | Maximum number of model calls. |
-| `MSWEA_DOCKER_EXECUTABLE` / `MSWEA_SINGULARITY_EXECUTABLE` / `MSWEA_BUBBLEWRAP_EXECUTABLE` | Sandbox executables. |
+| `MSWEA_MODEL_NAME` | Default model |
+| `MSWEA_REASONING_EFFORT` | Default reasoning effort |
+| `MSWEA_NOTIFY_CHANNEL` | `terminal_bell` rings when a task is done, `none` is silent |
+| `MSWEA_COST_TRACKING` | `ignore_errors` allows models without a known price |
+| `MSWEA_GLOBAL_CALL_LIMIT` | Maximum number of model calls per run |
+| `MSWEA_DISABLE_AGENT_ACCESS` | Paths that the agent must not use |
+| `MSWEA_GLOBAL_CONFIG_DIR` | Use another folder for these settings |
 
-Provider keys use the usual names, e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and
-`OPENROUTER_API_KEY`, plus base-URL variables such as `OPENAI_BASE_URL`,
-`ANTHROPIC_BASE_URL` and `OLLAMA_API_BASE`.
-
-Behaviour is also driven by YAML config files under `src/minisweagent/config/`. The
-default for the interactive CLI is `mini.yaml`. Multiple configs are recursively merged,
-and any value can be overridden on the command line:
+**The agent's behavior** (prompts, limits, output format) is set in YAML files. The default is [`mini.yaml`](src/minisweagent/config/mini.yaml). `-c` replaces the default, so name `mini.yaml` first when you only want to change a few values:
 
 ```bash
-mini -c mini.yaml -c model.model_kwargs.temperature=0.5
+mini -c mini.yaml -c agent.step_limit=50 -c model.model_kwargs.temperature=0.5
 ```
 
-## Documentation
+## Use mini from Python
 
-Full documentation is at <https://mini-swe-agent.com/latest/>:
+```python
+from minisweagent.agents.default import DefaultAgent
+from minisweagent.config import get_config_from_spec
+from minisweagent.environments.local import LocalEnvironment
+from minisweagent.models import get_model
 
-* [Quick start](https://mini-swe-agent.com/latest/quickstart/)
-* [The `mini` CLI](https://mini-swe-agent.com/latest/usage/mini/)
-* [Global configuration](https://mini-swe-agent.com/latest/advanced/global_configuration/)
-* [YAML configuration](https://mini-swe-agent.com/latest/advanced/yaml_configuration/)
-* [Cookbook](https://mini-swe-agent.com/latest/advanced/cookbook/)
-* [FAQ](https://mini-swe-agent.com/latest/faq/)
-* [Contributing](https://mini-swe-agent.com/latest/contributing/)
-
-## License and attribution
-
-Released under the MIT license — see [LICENSE.md](LICENSE.md).
-
-The agent approach grew out of the SWE-agent research project. If you find it useful,
-please consider citing:
-
-```bibtex
-@inproceedings{yang2024sweagent,
-  title={{SWE}-agent: Agent-Computer Interfaces Enable Automated Software Engineering},
-  author={John Yang and Carlos E Jimenez and Alexander Wettig and Kilian Lieret and Shunyu Yao and Karthik R Narasimhan and Ofir Press},
-  booktitle={The Thirty-eighth Annual Conference on Neural Information Processing Systems},
-  year={2024},
-  url={https://arxiv.org/abs/2405.15793}
-}
+config = get_config_from_spec("mini.yaml")
+agent = DefaultAgent(
+    get_model(config=config["model"]),
+    LocalEnvironment(**config["environment"]),
+    **config["agent"],
+)
+print(agent.run("Which Python version is installed here?")["submission"])
 ```
+
+## How it works
+
+1. The model gets the task and the conversation so far.
+2. It replies with its reasoning and one or more bash commands.
+3. mini runs the commands and adds their output to the conversation.
+4. This repeats until the model submits its answer.
+
+Each command runs in a new shell. The whole conversation is saved as JSON after every step; `mini-extra inspect` lets you browse it.
+
+```
+src/minisweagent/
+├── agents/         # The loop, and the interactive version of it
+├── environments/   # Where commands run
+├── models/         # Connections to language models
+├── config/         # Built-in YAML configs
+└── run/            # The mini and mini-extra commands
+```
+
+Each run combines one agent, one environment and one model.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest -n auto
+```
+
+[AGENTS.md](AGENTS.md) describes the code style and commit messages. More documentation is in [docs/](docs/).
+
+## License
+
+MIT, see [LICENSE.md](LICENSE.md). mini started as a fork of [mini-SWE-agent](https://github.com/SWE-agent/mini-swe-agent) by Kilian Lieret and Carlos E. Jimenez. Some internal names, such as the `minisweagent` Python package and the `MSWEA_` settings, still come from there.
